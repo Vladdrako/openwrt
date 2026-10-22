@@ -24,7 +24,7 @@ Signed-off-by: Rosen Penev <rosenp@gmail.com>
 ---
 --- a/drivers/net/wireless/ralink/rt2x00/Kconfig
 +++ b/drivers/net/wireless/ralink/rt2x00/Kconfig
-@@ -3,6 +3,7 @@
+@@ -3,6 +3,7 @@ menuconfig RT2X00
  	tristate "Ralink driver support"
  	depends on m
  	depends on MAC80211 && HAS_DMA
@@ -127,7 +127,7 @@ Signed-off-by: Rosen Penev <rosenp@gmail.com>
  	skb_put(skb, frame_size);
  
  	/*
-@@ -1145,8 +1168,28 @@
+@@ -1145,8 +1168,28 @@ static void rt2x00queue_free_skbs(struct
  
  static int rt2x00queue_alloc_rxskbs(struct data_queue *queue)
  {
@@ -156,7 +156,7 @@ Signed-off-by: Rosen Penev <rosenp@gmail.com>
  
  	for (i = 0; i < queue->limit; i++) {
  		skb = rt2x00queue_alloc_rxskb(&queue->entries[i], GFP_KERNEL);
-@@ -1203,6 +1246,9 @@
+@@ -1203,6 +1246,9 @@ void rt2x00queue_uninitialize(struct rt2
  
  	rt2x00queue_free_skbs(rt2x00dev->rx);
  
@@ -168,7 +168,7 @@ Signed-off-by: Rosen Penev <rosenp@gmail.com>
  		queue->entries = NULL;
 --- a/drivers/net/wireless/ralink/rt2x00/rt2x00queue.h
 +++ b/drivers/net/wireless/ralink/rt2x00/rt2x00queue.h
-@@ -467,6 +467,7 @@
+@@ -467,6 +467,7 @@ enum data_queue_flags {
   * @priv_size: Size of per-queue_entry private data.
   * @usb_endpoint: Device endpoint used for communication (USB only)
   * @usb_maxpacket: Max packet size for given endpoint (USB only)
@@ -176,7 +176,7 @@ Signed-off-by: Rosen Penev <rosenp@gmail.com>
   */
  struct data_queue {
  	struct rt2x00_dev *rt2x00dev;
-@@ -500,6 +501,8 @@
+@@ -500,6 +501,8 @@ struct data_queue {
  
  	unsigned short usb_endpoint;
  	unsigned short usb_maxpacket;
