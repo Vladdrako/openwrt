@@ -23,20 +23,22 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
  	};
  
  	cpus: cpus {
-@@ -407,13 +413,15 @@
- 				 <&uniphy0 UNIPHY_CLK_RX>,
- 				 <&uniphy0 UNIPHY_CLK_TX>,
+@@ -420,7 +420,8 @@
  				 <&uniphy1 UNIPHY_CLK_RX>,
--				 <&uniphy1 UNIPHY_CLK_TX>;
-+				 <&uniphy1 UNIPHY_CLK_TX>,
+ 				 <&uniphy1 UNIPHY_CLK_TX>,
+ 				 <&cmn_pll IPQ6018_BIAS_PLL_CC_CLK>,
+-				 <&cmn_pll IPQ6018_BIAS_PLL_NSS_NOC_CLK>;
++				 <&cmn_pll IPQ6018_BIAS_PLL_NSS_NOC_CLK>,
 +				 <&usb3phy_0_cc_pipe_clk>;
  			clock-names = "xo",
  				      "sleep_clk",
  				      "uniphy0_gcc_rx_clk",
- 				      "uniphy0_gcc_tx_clk",
+@@ -428,7 +429,8 @@
  				      "uniphy1_gcc_rx_clk",
--				      "uniphy1_gcc_tx_clk";
-+				      "uniphy1_gcc_tx_clk",
+ 				      "uniphy1_gcc_tx_clk",
+ 				      "bias_pll_cc_clk",
+-				      "bias_pll_nss_noc_clk";
++				      "bias_pll_nss_noc_clk",
 +				      "usb3phy_0_cc_pipe_clk";
  			#clock-cells = <1>;
  			#reset-cells = <1>;

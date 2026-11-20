@@ -15,6 +15,8 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=http://pyropus.ca/software/memtester/old-versions/
 PKG_MD5SUM:=1bc22c01e987d6a67fac39dc5656a4d3
 
+PKG_BUILD_FLAGS:=no-lto no-mold no-gc-sections
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/memtester

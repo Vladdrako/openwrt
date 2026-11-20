@@ -911,10 +911,10 @@ index dd6a14392da6..b3ee9ce25c22 100644
  			clock-latency-ns = <200000>;
  		};
  	};
-@@ -424,15 +424,19 @@
- 				 <&uniphy0 UNIPHY_CLK_TX>,
- 				 <&uniphy1 UNIPHY_CLK_RX>,
+@@ -427,7 +427,9 @@
  				 <&uniphy1 UNIPHY_CLK_TX>,
+ 				 <&cmn_pll IPQ6018_BIAS_PLL_CC_CLK>,
+ 				 <&cmn_pll IPQ6018_BIAS_PLL_NSS_NOC_CLK>,
 -				 <&usb3phy_0_cc_pipe_clk>;
 +				 <&usb3phy_0_cc_pipe_clk>,
 +				 <&ssphy_0>,
@@ -922,12 +922,14 @@ index dd6a14392da6..b3ee9ce25c22 100644
  			clock-names = "xo",
  				      "sleep_clk",
  				      "uniphy0_gcc_rx_clk",
- 				      "uniphy0_gcc_tx_clk",
- 				      "uniphy1_gcc_rx_clk",
+@@ -436,8 +438,11 @@
  				      "uniphy1_gcc_tx_clk",
+ 				      "bias_pll_cc_clk",
+ 				      "bias_pll_nss_noc_clk",
 -				      "usb3phy_0_cc_pipe_clk";
 +				      "usb3phy_0_cc_pipe_clk",
-+					  "pcie20_phy0_pipe_clk";
++				      "usb3phy_0_cc_pipe_clk",
++				      "pcie20_phy0_pipe_clk";
  			#clock-cells = <1>;
 +			#power-domain-cells = <1>;
  			#reset-cells = <1>;

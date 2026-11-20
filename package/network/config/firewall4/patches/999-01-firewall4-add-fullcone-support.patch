@@ -23,10 +23,10 @@ diff --git a/root/etc/config/firewall b/root/etc/config/firewall
 index b9a4647..7187723 100644
 --- a/root/etc/config/firewall
 +++ b/root/etc/config/firewall
-@@ -5,6 +5,8 @@ config defaults
+@@ -3,6 +3,8 @@
+ 	option input		REJECT
+ 	option output		ACCEPT
  	option forward		REJECT
- # Uncomment this line to disable ipv6 rules
- #	option disable_ipv6	1
 +	option fullcone '0'
 +	option fullcone6	0
  
@@ -174,14 +174,14 @@ index 1b4764c..c5716da 100644
  	parse_policy: function(val) {
  		return this.parse_enum(val, [
  			"accept",
-@@ -1385,6 +1433,7 @@ return {
+@@ -1533,6 +1533,7 @@
  			"dnat",
  			"snat",
  			"masquerade",
 +			"fullcone",
+ 			"npt",
  			"accept",
  			"reject",
- 			"drop"
 @@ -1852,6 +1901,7 @@ return {
  		}
  
@@ -230,7 +230,7 @@ index 1b4764c..c5716da 100644
  		if (zone.mtu_fix && this.kernel < 0x040a0000) {
  			this.warn_section(data, "option 'mtu_fix' requires kernel 4.10 or later");
  			return;
-@@ -2110,10 +2179,15 @@ return {
+@@ -2245,10 +2245,15 @@
  		zone.related_subnets = related_subnets;
  		zone.related_physdevs = related_physdevs;
  
@@ -244,6 +244,6 @@ index 1b4764c..c5716da 100644
  
 -		if ((zone.auto_helper && !(zone.masq || zone.masq6)) || length(zone.helper)) {
 +		if ((zone.auto_helper && !(zone.masq || zone.masq6 || zone.fullcone4 || zone.fullcone6)) || length(zone.helper)) {
- 			zone.dflags.helper = true;
+ 			zone.dflags.helper = false;
  
  			for (let helper in (length(zone.helper) ? zone.helper : this.state.helpers)) {

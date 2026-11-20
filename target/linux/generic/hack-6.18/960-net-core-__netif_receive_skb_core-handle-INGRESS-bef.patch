@@ -10,10 +10,10 @@ Signed-off-by: Chen Minqiang <ptpt52@gmail.com>
 
 --- a/net/core/dev.c
 +++ b/net/core/dev.c
-@@ -5957,24 +5957,6 @@ another_round:
- 
- 	if (skb_skip_tc_classify(skb))
+@@ -6022,24 +6022,6 @@
+ 			goto out;
  		goto skip_classify;
+ 	}
 -
 -	if (pfmemalloc)
 -		goto skip_taps;

@@ -416,12 +416,11 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
   * @NL80211_CMD_MAX: highest used command number
   * @__NL80211_CMD_AFTER_LAST: internal use
   */
-@@ -1813,6 +1822,8 @@ enum nl80211_commands {
- 	NL80211_CMD_SET_SCS,
+@@ -1819,6 +1819,7 @@
  	NL80211_CMD_SET_MSCS,
  
+ 	NL80211_CMD_UPDATE_HE_MUEDCA_PARAMS,
 +	NL80211_CMD_AP_REMOVAL_TIMER_STARTED,
-+
  	/* add new commands above here */
  
  	/* used to define NL80211_CMD_MAX below */
@@ -441,14 +440,14 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
   * @NUM_NL80211_ATTR: total number of nl80211_attrs available
   * @NL80211_ATTR_MAX: highest attribute number currently defined
   * @__NL80211_ATTR_AFTER_LAST: internal use
-@@ -3951,6 +3971,10 @@ enum nl80211_attrs {
- 	NL80211_ATTR_SCS_DESCRIPTORS,
+@@ -3961,6 +3962,10 @@
  	NL80211_ATTR_MSCS_DESCRIPTOR,
  
+ 	NL80211_ATTR_HE_MUEDCA_PARAMS,
++
 +	NL80211_ATTR_AP_REMOVAL_COUNT,
 +	NL80211_ATTR_AP_REMOVAL_TSF,
 +	NL80211_ATTR_AP_REMOVAL_TBTT_BOOTTIME,
-+
  	/* add attributes here, update the policy in nl80211.c */
  
  	__NL80211_ATTR_AFTER_LAST,

@@ -1,0 +1,17 @@
+--- a/libsanitizer/hwasan/hwasan_allocation_functions.cpp
++++ b/libsanitizer/hwasan/hwasan_allocation_functions.cpp
+@@ -188,10 +188,14 @@
+ 
+ #  if !SANITIZER_FREEBSD && !SANITIZER_NETBSD
+ INTERCEPTOR_ALIAS(void *, memalign, SIZE_T alignment, SIZE_T size);
++#  endif
++
++// Absent from musl libc; ASan gates these on SI_GLIBC || SI_ANDROID.
++#  if SANITIZER_GLIBC || SANITIZER_ANDROID
+ INTERCEPTOR_ALIAS(void *, pvalloc, SIZE_T size);
+ INTERCEPTOR_ALIAS(void, cfree, void *ptr);
+ INTERCEPTOR_ALIAS(__sanitizer_struct_mallinfo, mallinfo,);
+ INTERCEPTOR_ALIAS(int, mallopt, int cmd, int value);
+ INTERCEPTOR_ALIAS(void, malloc_stats, void);
+ #  endif
+ #endif  // #if HWASAN_WITH_INTERCEPTORS

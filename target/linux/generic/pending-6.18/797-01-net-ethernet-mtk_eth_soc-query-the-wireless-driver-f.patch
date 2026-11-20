@@ -405,10 +405,10 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
  	hlist_for_each_entry_safe(entry, n, head, list) {
  		if (found ||
  		    !mtk_flow_entry_match(ppe->eth, entry, &foe, entry_len)) {
-@@ -817,9 +1059,16 @@ void __mtk_ppe_check_skb(struct mtk_ppe
- 			continue;
+@@ -845,9 +845,16 @@
  		}
  
+ 		mtk_flow_entry_save_acct(ppe, entry);
 +		found = true;
 +		if (!mtk_foe_entry_set_prio(ppe, entry, &entry->data, dscp)) {
 +			entry->hash = 0xffff;
