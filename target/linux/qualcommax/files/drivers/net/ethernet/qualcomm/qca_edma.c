@@ -602,18 +602,49 @@ static void edma_rx_hash(struct net_device *netdev, struct sk_buff *skb,
 						     PKT_HASH_TYPE_L3);
 }
 
-/* The engine strips an outer C-tag into the preheader; a C-tag below an S-tag
- * stays in the frame.
+/* A C-tag the ring removed is the frame's outer tag, unless an S-tag is in
+ * front of it, and then it is back in the frame (edma_rx_inner_vlan()).
  */
-static void edma_rx_vlan(struct net_device *netdev, struct sk_buff *skb,
+static void edma_rx_vlan(struct sk_buff *skb,
 			 const struct edma_rx_preheader *rxph)
 {
-	u32 pre2 = le32_to_cpu(rxph->rx_pre2);
 	u16 tci = le32_to_cpu(rxph->rx_pre3) & EDMA_RXPH_CTAG_TCI;
 
-	if ((netdev->features & NETIF_F_HW_VLAN_CTAG_RX) &&
-	    (pre2 & EDMA_RXPH_CTAG_FLAG))
+	if (le32_to_cpu(rxph->rx_pre2) & EDMA_RXPH_CTAG_FLAG)
 		__vlan_hwaccel_put_tag(skb, htons(ETH_P_8021Q), tci);
+}
+
+/* The ring removes the first C-tag the parser takes, and behind an S-tag,
+ * which stays in the frame, that is the inner tag. The stack takes an
+ * accelerated tag for the outer one, so that tag goes back into the frame,
+ * below the S-tag, before the frame goes to a flow's driver or to the stack.
+ * The preheader is changed to match: no tag removed, and no L3 and L4
+ * offsets, which count the frame without the tag. The tag takes the headroom
+ * over rx_pre7, which nothing reads. False when the tag cannot go back.
+ */
+static bool edma_rx_inner_vlan(struct sk_buff *skb,
+			       struct edma_rx_preheader *rxph)
+{
+	const u32 both = EDMA_RXPH_STAG_FLAG | EDMA_RXPH_CTAG_FLAG;
+	u32 pre2 = le32_to_cpu(rxph->rx_pre2);
+	u16 tci;
+
+	if ((pre2 & both) != both)
+		return true;
+
+	if (skb_headlen(skb) < VLAN_ETH_HLEN)
+		return false;
+
+	tci = le32_to_cpu(rxph->rx_pre3) & EDMA_RXPH_CTAG_TCI;
+	rxph->rx_pre2 = cpu_to_le32(pre2 & ~EDMA_RXPH_CTAG_FLAG);
+	rxph->rx_pre4 = cpu_to_le32(le32_to_cpu(rxph->rx_pre4) &
+				    ~(EDMA_RXPH_L3_OFFSET_MASK <<
+				      EDMA_RXPH_L3_OFFSET_SHIFT |
+				      EDMA_RXPH_L4_OFFSET_MASK <<
+				      EDMA_RXPH_L4_OFFSET_SHIFT));
+
+	return !__vlan_insert_inner_tag(skb, htons(ETH_P_8021Q), tci,
+					VLAN_ETH_HLEN);
 }
 
 /* The switch routed the frame to the CPU port on a flow it holds, with no
@@ -765,6 +796,14 @@ static u32 edma_clean_rx(struct edma_queue *q, int budget)
 
 		src_port = rxph->src_info & EDMA_SRC_PORT_MASK;
 
+		/* The C-tag flag says the parser took the tag, also when the
+		 * ring left it in the frame; from here on it says the tag was
+		 * removed.
+		 */
+		if (!q->rx_ctag_strip)
+			rxph->rx_pre2 = cpu_to_le32(le32_to_cpu(rxph->rx_pre2) &
+						    ~EDMA_RXPH_CTAG_FLAG);
+
 		skb = napi_build_skb(page_address(page), page_size(page));
 		if (unlikely(!skb)) {
 			page_pool_put_full_page(q->page_pool, page, true);
@@ -777,6 +816,12 @@ static u32 edma_clean_rx(struct edma_queue *q, int budget)
 		skb_reserve(skb, NET_SKB_PAD + EDMA_RX_PREHDR_SIZE);
 		skb_put(skb, pkt_len);
 
+		if (unlikely(!edma_rx_inner_vlan(skb, rxph))) {
+			dev_kfree_skb_any(skb);
+			DEV_STATS_INC(netdev, rx_dropped);
+			goto next;
+		}
+
 		/* A frame handed to a multiqueue shaper picks its queue by
 		 * the ring, so each ring's CPU feeds a queue of its own.
 		 */
@@ -786,7 +831,7 @@ static u32 edma_clean_rx(struct edma_queue *q, int budget)
 			goto next;
 		}
 
-		edma_rx_vlan(netdev, skb, rxph);
+		edma_rx_vlan(skb, rxph);
 		frame = skb->data;
 		skb->protocol = eth_type_trans(skb, priv->netdev);
 		edma_rx_csum(netdev, skb, rxph, desc_status,
@@ -987,7 +1032,7 @@ static netdev_tx_t edma_ring_xmit(struct edma_queue *q, struct net_device *netde
 	bool stop;
 	__be16 proto;
 
-	spin_lock_bh(&q->tx_lock);
+	spin_lock(&q->tx_lock);
 
 	/* The stop below is decided on the cached index too, so it is read
 	 * again before it could stop the queue on room the engine has freed.
@@ -1105,7 +1150,7 @@ static netdev_tx_t edma_ring_xmit(struct edma_queue *q, struct net_device *netde
 		netif_txq_try_stop(txq, edma_txdesc_free(q),
 				   EDMA_TX_RING_THRESH);
 
-	spin_unlock_bh(&q->tx_lock);
+	spin_unlock(&q->tx_lock);
 	return NETDEV_TX_OK;
 
 unmap:
@@ -1125,7 +1170,7 @@ drop:
 	dev_kfree_skb_any(skb);
 	if (q->tx_kick)
 		edma_tx_kick(q);
-	spin_unlock_bh(&q->tx_lock);
+	spin_unlock(&q->tx_lock);
 	return NETDEV_TX_OK;
 
 busy:
@@ -1144,7 +1189,7 @@ busy:
 	netif_txq_try_stop(txq, taken ? 0 : edma_txdesc_free(q),
 			   EDMA_TX_RING_THRESH);
 
-	spin_unlock_bh(&q->tx_lock);
+	spin_unlock(&q->tx_lock);
 	return NETDEV_TX_BUSY;
 }
 
@@ -1352,6 +1397,13 @@ static void edma_configure_rxdesc_ring(struct edma_queue *q)
 	regmap_write(priv->regmap,
 		     EDMA_REG_RX_INT_CTRL(q->rxdesc),
 		     0x2);
+
+	/* The ring is not enabled yet, so every frame on it is written under
+	 * the strip state it is polled with.
+	 */
+	regmap_assign_bits(priv->regmap, EDMA_REG_RXDESC_CTRL(q->rxdesc),
+			   EDMA_RXDESC_CTAG_REMOVE_EN, priv->rx_ctag_strip);
+	q->rx_ctag_strip = priv->rx_ctag_strip;
 
 	q->rxdesc_cons = edma_idx_read(priv, EDMA_REG_RXDESC_CONS_IDX(q->rxdesc)) &
 			 EDMA_RXDESC_CONS_IDX_MASK;
@@ -1583,12 +1635,19 @@ static int edma_hw_init(struct edma_priv *priv)
 
 /* A receive ring below the host's is enabled only by the NSS firmware, which
  * shares this block. Rebuilding the rings resets the block and takes that ring
- * down under it.
+ * down under it. The firmware enables its ring only some way into its boot, so
+ * the NSS driver claims the block before it releases a core, and the claim
+ * holds until the core is back in reset.
  */
 static bool edma_shared(struct edma_priv *priv)
 {
 	u32 val;
 	int i;
+
+	lockdep_assert_held(&priv->fw_lock);
+
+	if (priv->fw_claimed)
+		return true;
 
 	for (i = 0; i <= priv->soc->rxdesc_ring - priv->max_queues; i++) {
 		regmap_read(priv->regmap, EDMA_REG_RXDESC_CTRL(i), &val);
@@ -1643,6 +1702,7 @@ static int edma_set_ringparam(struct net_device *netdev,
 	    ring->rx_pending == priv->rx_ring_size)
 		return 0;
 
+	guard(mutex)(&priv->fw_lock);
 	if (edma_shared(priv)) {
 		NL_SET_ERR_MSG_MOD(extack, "the NSS firmware shares the rings");
 		return -EBUSY;
@@ -1665,6 +1725,7 @@ static int edma_reset(struct net_device *netdev, u32 *flags)
 	if (!(*flags & (ETH_RESET_DMA | shared)))
 		return -EINVAL;
 
+	guard(mutex)(&priv->fw_lock);
 	if (!(*flags & shared) && edma_shared(priv))
 		return -EBUSY;
 
@@ -1911,6 +1972,7 @@ static int edma_set_channels(struct net_device *netdev,
 	if (ch->combined_count == priv->num_queues)
 		return 0;
 
+	guard(mutex)(&priv->fw_lock);
 	if (edma_shared(priv))
 		return -EBUSY;
 
@@ -1985,32 +2047,46 @@ static const struct ethtool_ops edma_ethtool_ops = {
 	.reset = edma_reset,
 };
 
-static void edma_rx_vlan_strip(struct edma_priv *priv,
-			       netdev_features_t features)
-{
-	unsigned int i;
-
-	for (i = 0; i < priv->num_queues; i++)
-		regmap_assign_bits(priv->regmap,
-				   EDMA_REG_RXDESC_CTRL(priv->q[i].rxdesc),
-				   EDMA_RXDESC_CTAG_REMOVE_EN,
-				   features & NETIF_F_HW_VLAN_CTAG_RX);
-}
-
+/* The engine removes the C-tag when it writes a frame to the ring and the
+ * poll learns of it only from the ring's strip state, so the state changes
+ * only on rings that were reset and hold no frame: the rings are rebuilt,
+ * and the frames on them are dropped. The rings come up enabled from probe
+ * on, so they are rebuilt whether the conduit is up or not. A rebuild resets
+ * the block, so it is refused while the NSS firmware shares it, as an MTU
+ * change is.
+ */
 static int edma_ndo_set_features(struct net_device *netdev,
 				 netdev_features_t features)
 {
-	edma_rx_vlan_strip(netdev_priv(netdev), features);
+	struct edma_priv *priv = netdev_priv(netdev);
+	bool strip = features & NETIF_F_HW_VLAN_CTAG_RX;
+	int ret;
 
-	return 0;
+	if (strip == priv->rx_ctag_strip)
+		return 0;
+
+	guard(mutex)(&priv->fw_lock);
+	if (edma_shared(priv)) {
+		netdev_warn(netdev, "the NSS firmware shares the rings\n");
+		return -EBUSY;
+	}
+
+	priv->rx_ctag_strip = strip;
+	ret = edma_reconfigure(priv, netdev->mtu, priv->num_queues,
+			       priv->tx_ring_size, priv->rx_ring_size);
+	/* The features stay as they were. A ring rebuilt anyway carries its
+	 * own state, and the next rebuild takes the old one again.
+	 */
+	if (ret)
+		priv->rx_ctag_strip = !strip;
+
+	return ret;
 }
 
 static int edma_ndo_open(struct net_device *netdev)
 {
 	struct edma_priv *priv = netdev_priv(netdev);
 	unsigned int i;
-
-	edma_rx_vlan_strip(priv, netdev->features);
 
 	for (i = 0; i < priv->num_queues; i++)
 		napi_enable(&priv->q[i].napi);
@@ -2119,10 +2195,10 @@ static netdev_features_t edma_ndo_features_check(struct sk_buff *skb,
  */
 static void edma_tx_flush(struct edma_queue *q)
 {
-	spin_lock_bh(&q->tx_lock);
+	spin_lock(&q->tx_lock);
 	if (q->tx_kick)
 		edma_tx_kick(q);
-	spin_unlock_bh(&q->tx_lock);
+	spin_unlock(&q->tx_lock);
 }
 
 /* The switch port a frame from DSA leaves by, out of the QCA tag the tagger
@@ -2354,6 +2430,76 @@ int qca_edma_cpu_queues_to_ring(struct net_device *conduit, unsigned int ring)
 }
 EXPORT_SYMBOL_GPL(qca_edma_cpu_queues_to_ring);
 
+/**
+ * qca_edma_fw_release() - take the block back from an NSS core in reset
+ * @conduit: the EDMA conduit the core shared
+ *
+ * Points every CPU-port queue at the host's receive rings, turns off every
+ * ring below the host's, which only the NSS firmware enables, and drops the
+ * claim qca_edma_fw_claim() took, if any. Those rings name descriptors and
+ * buffers in memory the firmware was lent, so they are stopped before that
+ * memory goes back, as Qualcomm's nss-dp stops its rings before freeing them.
+ * The core has to be in reset: a running firmware turns its rings on again.
+ * Plain writes, as no other writer of these registers cares what they held:
+ * the host never enables them and a block reset clears them anyway.
+ *
+ * Return: 0, or -EINVAL if @conduit is not an EDMA conduit.
+ */
+int qca_edma_fw_release(struct net_device *conduit)
+{
+	const struct edma_soc_data *soc;
+	struct edma_priv *priv;
+	int i;
+
+	if (!conduit || conduit->netdev_ops != &edma_netdev_ops)
+		return -EINVAL;
+
+	priv = netdev_priv(conduit);
+	soc = priv->soc;
+
+	guard(mutex)(&priv->fw_lock);
+	edma_qid2rid_fw_set(priv, -1);
+
+	for (i = 0; i <= soc->rxdesc_ring - priv->max_queues; i++)
+		regmap_write(priv->regmap, EDMA_REG_RXDESC_CTRL(i), 0);
+	for (i = 0; i <= soc->rxfill_ring - priv->max_queues; i++)
+		regmap_write(priv->regmap, EDMA_REG_RXFILL_RING_EN(i), 0);
+	for (i = 0; i <= soc->txdesc_ring - priv->max_queues; i++)
+		regmap_write(priv->regmap, EDMA_REG_TXDESC_CTRL(i), 0);
+	priv->fw_claimed = false;
+
+	return 0;
+}
+EXPORT_SYMBOL_GPL(qca_edma_fw_release);
+
+/**
+ * qca_edma_fw_claim() - keep the block from being reset under an NSS core
+ * @conduit: the EDMA conduit the core is about to share
+ *
+ * Until qca_edma_fw_release(), an MTU, ring or channel change and a DMA reset
+ * that does not name the shared component are refused with -EBUSY, as they
+ * are while a firmware ring is enabled. The firmware enables its ring only
+ * some way into its boot, which is why the claim is taken before the core is
+ * released. A rebuild already under way is waited for, so none runs once this
+ * returns. May sleep.
+ *
+ * Return: 0, or -EINVAL if @conduit is not an EDMA conduit.
+ */
+int qca_edma_fw_claim(struct net_device *conduit)
+{
+	struct edma_priv *priv;
+
+	if (!conduit || conduit->netdev_ops != &edma_netdev_ops)
+		return -EINVAL;
+
+	priv = netdev_priv(conduit);
+	guard(mutex)(&priv->fw_lock);
+	priv->fw_claimed = true;
+
+	return 0;
+}
+EXPORT_SYMBOL_GPL(qca_edma_fw_claim);
+
 static int edma_irq_init(struct edma_priv *priv)
 {
 	struct platform_device *pdev = priv->pdev;
@@ -2522,6 +2668,8 @@ static int edma_reconfigure(struct edma_priv *priv, int mtu, unsigned int nq,
 	bool running;
 	int ret;
 
+	lockdep_assert_held(&priv->fw_lock);
+
 	ret = edma_page_pools_create(priv, mtu, rx_size, pools, nq);
 	if (ret)
 		return ret;
@@ -2591,6 +2739,7 @@ static int edma_ndo_change_mtu(struct net_device *netdev, int new_mtu)
 	int ret = 0;
 
 	if (edma_rx_frame_len(new_mtu) != priv->rx_frame_len) {
+		guard(mutex)(&priv->fw_lock);
 		if (edma_shared(priv)) {
 			netdev_warn(netdev, "the NSS firmware shares the rings\n");
 			return -EBUSY;
@@ -2741,6 +2890,9 @@ static int edma_probe(struct platform_device *pdev)
 	priv->max_queues = nq;
 	priv->fw_ring = -1;
 	spin_lock_init(&priv->qid2rid_lock);
+	ret = devm_mutex_init(dev, &priv->fw_lock);
+	if (ret)
+		return ret;
 
 	for (i = 0; i < nq; i++) {
 		struct edma_queue *q = &priv->q[i];
@@ -2774,6 +2926,8 @@ static int edma_probe(struct platform_device *pdev)
 						   USEC_PER_SEC);
 	priv->rx_ugt_thre = EDMA_COAL_FRAMES - 1;
 	priv->tx_ugt_thre = EDMA_COAL_FRAMES - 1;
+	/* The features start as hw_features, which strip the C-tag. */
+	priv->rx_ctag_strip = true;
 	priv->rx_page_order = edma_rx_page_order(netdev->mtu);
 	priv->rx_buffer_size = edma_rx_buffer_size(priv->rx_page_order);
 	priv->rx_frame_len = edma_rx_frame_len(netdev->mtu);
