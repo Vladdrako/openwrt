@@ -1,6 +1,6 @@
-From 2a63444188c34857f91a6b7a41b5ec2b21fe4ba4 Mon Sep 17 00:00:00 2001
+From 5aa97b9841e9f2f50b5a57b0ee90b4ea3608ab8e Mon Sep 17 00:00:00 2001
 From: Julius Bairaktaris <julius@bairaktaris.de>
-Date: Sun, 8 Nov 2026 12:00:00 +0100
+Date: Sat, 28 Nov 2026 17:00:00 +0100
 Subject: [PATCH] netfilter: flowtable: end the forward path at a device with tc
 
 A shaper on a VLAN, PPPoE or bridge device stops shaping as soon as the
@@ -11,18 +11,25 @@ device's ingress hook and transmits them on the real device, so the
 qdisc and the tc hooks of a device in between never see them.
 
 End the path at the first device, walking down from the route's device,
-that has a root qdisc someone configured, or a tcx/clsact hook, and
+that has a root qdisc someone configured or a tcx/clsact hook, and
 offload the flow at that device. The flowtable then takes the packets
-after that device's tc ingress, and transmits them through its qdisc. A
+after that device's tc ingress and transmits them through its qdisc. A
 flow whose path is transmitted directly cannot end at a device that is
-not an Ethernet device, so such a flow stays on the classic path.
+not an Ethernet device, so such a flow stays on the classic path. The
+device the path ends at has to be one of the flowtable's devices, as the
+real device had to be; otherwise the flow stays on the classic path,
+where tc sees it. A flow that ends at a device that is not an Ethernet
+device, such as a ppp or ipip device, gets no destination address: the
+one in the path context was written by a device below for its own peer.
 
-The root qdisc the kernel attaches by default has no handle: qdisc_create()
-allocates one for every qdisc tc adds, qdisc_create_dflt() none. A
-default qdisc is stepped over as before, so a device that got one by the
-order it came up in does not end the path: pppd in demand mode brings
-the ppp device up before the PPPoE channel that makes it IFF_NO_QUEUE is
-connected, and dev_activate() gives it the default qdisc then.
+The root qdisc the kernel attaches by default has no handle:
+qdisc_create() allocates one for every qdisc tc adds, qdisc_create_dflt()
+none. A default qdisc is stepped over as before, so a device that got
+one by the order it came up in does not end the path: pppd in demand
+mode brings the ppp device up before it connects the PPPoE channel, which
+makes the device IFF_NO_QUEUE in ppp_connect_channel(), so
+dev_activate() has given it the default qdisc already. ipip and ip6tnl
+devices get the default qdisc as well.
 
 A qdisc or a tc hook added after the flow was offloaded moves that
 device. No netdevice event reports it: qdisc_graft() only notifies
@@ -31,28 +38,30 @@ nf_flow_dst_valid() walks the path of the flow again in the gc and
 tears the flow down when tc now ends it at another device; the next
 packet offloads it there. A path that no longer reaches the device the
 flow ends at, such as a bridge port the host left, is left to the fdb
-check. For that walk a direct xmit tuple keeps the dst of its route, as
-one with a tunnel already does. That dst belongs to the device the
-route points at, the bridge or the VLAN device above the port, and is
-not used to transmit; the gc and the packet path now check it as they
-check the dst of a neighbour xmit tuple.
-
-The walk raises the gc cost per flow from 0.86 to 3.01 us (median of
-5274 and 12044 nf_flow_offload_gc_step() calls, 64 TCP flows through a
-VLAN device in a KVM guest, one run each). A flow whose path does not
-change is not torn down: over 82 to 188 gc passes the forward chain saw
-198 or 199 packets of the 64 flows, with and without tc on the VLAN
-device. struct flow_offload stays at 296 bytes.
+check. For that walk a direct xmit tuple keeps the dst of its route.
+That dst belongs to the device the route points at, such as the bridge,
+and is not used to transmit; the packet path now dst_check()s it as it
+does for a neighbour xmit tuple. The walk of a direct xmit tuple starts
+from the address the tuple transmits to, not from a neighbour lookup:
+its packets never use the neighbour entry, so the neighbour gc may have
+deleted it, and the lookup would create an incomplete entry and end the
+check for that flow.
 
 [ adapted to 6.18: dst_cache and dst_cookie move out of the union with the
   direct xmit fields, as fa7395c02d95 ("netfilter: flowtable: support IPIP
   tunnel with direct xmit") does upstream, so that a direct xmit tuple keeps
   its route dst; struct flow_offload grows from 224 to 256 bytes (pahole,
-  x86-64), the kmalloc-256 object kzalloc() already gave it; the natural end
-  of the path is the first DSA port, where nft_dev_path_info() stops on 6.18;
-  708's nf_flow_dst_valid() has no dst check on 6.18, so there only the
-  packet path checks that dst; hack 650's xt_FLOWOFFLOAD ends its path at
-  a device with tc too, so that the gc does not tear its flows down ]
+  x86-64), the kmalloc-256 object kzalloc() already gave it; 6.18's
+  flowtable has no ipip/ip6tnl tunnel path, so the tunnel checks, the
+  release of the tunnel dsts and the upstream text on the direction into
+  a tunnel are left out, and nft_dev_fill_forward_path() and the walk of a
+  direct xmit tuple take no ether type and need no path release; the
+  natural end of the path is the first DSA port, where nft_dev_path_info()
+  stops on 6.18; 708's nf_flow_dst_valid() has no dst check on 6.18, so
+  only the software packet path checks that dst, and a route change does
+  not tear a hardware offloaded flow down as it does upstream; hack 650's
+  xt_FLOWOFFLOAD ends its path at a device with tc too, so that the gc
+  does not tear its flows down ]
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/include/net/netfilter/nf_flow_table.h
@@ -136,7 +145,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  static enum flow_offload_xmit_type nft_xmit_type(struct dst_entry *dst)
  {
-@@ -98,6 +99,74 @@ struct nft_forward_info {
+@@ -98,6 +99,96 @@ struct nft_forward_info {
  	enum flow_offload_xmit_type xmit_type;
  };
  
@@ -155,6 +164,24 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 +	return q && q->handle && q->enqueue && !(q->flags & TCQ_F_BUILTIN);
 +}
 +
++/* A direct xmit tuple transmits to out.h_dest and never uses the neighbour
++ * entry, which the neighbour gc may have deleted since the flow was offloaded:
++ * walk its path from that address instead of resolving the peer again.
++ */
++static int nft_dev_fill_direct_path(const struct flow_offload_tuple *tuple,
++				    struct net_device_path_stack *stack)
++{
++	struct net_device_path_ctx ctx = {
++		.dev = tuple->dst_cache->dev,
++		.ieee80211 = true,
++	};
++
++	if (nft_is_valid_ether_device(ctx.dev))
++		ether_addr_copy(ctx.daddr, tuple->out.h_dest);
++
++	return dev_fill_forward_path(&ctx, stack);
++}
++
 +/**
 + * nf_flow_tc_moved() - check that tc still lets the flow end where it does
 + * @flow: offloaded flow
@@ -171,16 +198,20 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 +	const struct flow_offload_tuple *tuple = &flow->tuplehash[dir].tuple;
 +	const struct flow_offload_tuple *other = &flow->tuplehash[!dir].tuple;
 +	struct net_device_path_stack stack;
-+	int i, end = -1, tc = -1, last;
++	int i, end = -1, tc = -1, last, ret;
 +	unsigned char ha[ETH_ALEN];
 +
 +	if (!tuple->dst_cache || tuple->xmit_type == FLOW_OFFLOAD_XMIT_XFRM)
 +		return false;
 +
 +	rcu_read_lock();
-+	if (nft_dev_fill_forward_path(NULL, tuple->dst_cache, flow->ct,
-+				      (enum ip_conntrack_dir)dir, ha,
-+				      &stack) < 0) {
++	if (tuple->xmit_type == FLOW_OFFLOAD_XMIT_DIRECT)
++		ret = nft_dev_fill_direct_path(tuple, &stack);
++	else
++		ret = nft_dev_fill_forward_path(NULL, tuple->dst_cache, flow->ct,
++						(enum ip_conntrack_dir)dir, ha,
++						&stack);
++	if (ret < 0) {
 +		rcu_read_unlock();
 +		return false;
 +	}
@@ -211,7 +242,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  static int nft_dev_path_info(const struct net_device_path_stack *stack,
  			     struct nft_forward_info *info,
  			     unsigned char *ha, struct nf_flowtable *flowtable)
-@@ -109,6 +178,17 @@ static int nft_dev_path_info(const struc
+@@ -109,6 +200,21 @@ static int nft_dev_path_info(const struc
  
  	for (i = 0; i < stack->num_paths; i++) {
  		path = &stack->path[i];
@@ -222,7 +253,11 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 +
 +			info->indev = path->dev;
 +			if (is_zero_ether_addr(info->h_source))
-+				memcpy(info->h_source, path->dev->dev_addr, ETH_ALEN);
++				memcpy(info->h_source, path->dev->dev_addr,
++				       ETH_ALEN);
++			/* A device below may have set ha to its own peer. */
++			if (!nft_is_valid_ether_device(path->dev))
++				eth_zero_addr(info->h_dest);
 +			break;
 +		}
 +
