@@ -466,6 +466,12 @@ static void nss_core_halt(struct nss_core *core)
 	val |= NSS_MISC_RESET_FIRST << NSS_MISC_RESET_SHIFT(core->id);
 	writel(val, core->misc_reset);
 
+	/* The firmware's EDMA rings stay live until the block reset below,
+	 * which runs later from a work item: the CPU-port queues go back to
+	 * the host and the rings stop now, before the memory they use goes.
+	 */
+	qca_edma_fw_release(core->conduit);
+
 	/* Wait out any message or frame already past its running check: the
 	 * rings and the lent table go below.
 	 */
@@ -487,9 +493,8 @@ static void nss_core_halt(struct nss_core *core)
 	nss_rings_stop(core);
 	nss_iface_unbind(core);
 
-	/* The core is in reset by now, so the block may be reset under it.
-	 * This hands the CPU port back, and a later boot starts from the
-	 * same place this one did.
+	/* The core is in reset by now, so the block may be reset under it,
+	 * and a later boot starts from the same place this one did.
 	 */
 	schedule_work(&core->edma_reset);
 
@@ -839,9 +844,17 @@ static int nss_core_boot(struct nss_core *core)
 		return -EAGAIN;
 	}
 
-	ret = nss_clocks_enable(core);
+	/* The firmware enables its EDMA rings only some way into its boot, and
+	 * a rebuild of the conduit's rings before that resets the block under
+	 * it. The claim holds until the halt.
+	 */
+	ret = qca_edma_fw_claim(core->conduit);
 	if (ret)
 		return ret;
+
+	ret = nss_clocks_enable(core);
+	if (ret)
+		goto release;
 
 	/* All of it, as a cold boot leaves it, not only what meminfo hands
 	 * out again.
@@ -894,7 +907,7 @@ static int nss_core_boot(struct nss_core *core)
 	if (ret)
 		dev_err(core->dev, "PPE tables not restored: %d\n", ret);
 
-	ret = qca_ppe_fw_carrier_set(core->conduit, nss_flow_is_ours);
+	ret = qca_ppe_fw_carrier_set(core->conduit, nss_flow_takes);
 	if (ret)
 		dev_err(core->dev, "flows not steered to the firmware: %d\n", ret);
 
@@ -911,6 +924,8 @@ free:
 	nss_mem_free_all(core);
 clk:
 	clk_bulk_disable_unprepare(NSS_CLK_OWN, &core->clks[NSS_CLK_FABRIC]);
+release:
+	qca_edma_fw_release(core->conduit);
 
 	return ret;
 }
@@ -1004,6 +1019,7 @@ static void nss_phys_work(struct work_struct *work)
 static int nss_boot_set(void *data, u64 val)
 {
 	struct nss_core *core = data;
+	bool up = READ_ONCE(core->up);
 	int ret = 0;
 
 	WRITE_ONCE(core->up, val);
@@ -1012,8 +1028,15 @@ static int nss_boot_set(void *data, u64 val)
 		if (nss_wifili_reset(core, true) &&
 		    !wait_var_event_timeout(&core->loaded,
 					    !READ_ONCE(core->loaded),
-					    NSS_HALT_TIMEOUT))
+					    NSS_HALT_TIMEOUT)) {
+			/* The write has not taken effect, so put back what it
+			 * replaced: a running core resumes after the WLAN reset
+			 * as before, and one left halted after too many faults
+			 * stays halted.
+			 */
+			WRITE_ONCE(core->up, up);
 			return -ETIMEDOUT;
+		}
 
 		scoped_guard(mutex, &core->lock)
 			nss_core_halt(core);
