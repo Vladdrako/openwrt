@@ -217,6 +217,11 @@
 #define EDMA_TX_MAX_SEGS	32
 #define EDMA_TX_MIN_SEG		16
 #define EDMA_TX_RING_THRESH	(EDMA_TX_MAX_SEGS + 1)
+/* The shortest segment the engine cuts a TSO frame into. Below it the
+ * engine flags the frame's completion with an error, and for a segment size
+ * of 108 its segments carried 256 bytes each.
+ */
+#define EDMA_TX_MIN_MSS		256
 
 /* A ring index wraps by masking, so a ring is a power of two. The size
  * registers are sixteen bits wide, but a fill ring pins a page per entry and
@@ -419,6 +424,12 @@ struct edma_priv {
 	 * from each of the bases 0, 4 and 8.
 	 */
 	u8 rss_indir[EDMA_RSS_QUEUES];
+	/* The receive ring of the NSS firmware queues 0-15 point at while it
+	 * shares the block, or -1.
+	 */
+	int fw_ring;
+	/* Serialises fw_ring and every write of the queue-to-ring table. */
+	spinlock_t qid2rid_lock;
 
 	int misc_irq;
 
