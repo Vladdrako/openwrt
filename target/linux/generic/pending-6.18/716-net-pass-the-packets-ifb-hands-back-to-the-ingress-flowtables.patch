@@ -1,30 +1,41 @@
-From 05a37438bd21b60f0f880bf2c93c5c26a7a00afd Mon Sep 17 00:00:00 2001
+From 46e6d43aa427d23f12e64f07b948a6f910b32b26 Mon Sep 17 00:00:00 2001
 From: Julius Bairaktaris <julius@bairaktaris.de>
-Date: Sun, 8 Nov 2026 11:39:48 +0100
-Subject: [PATCH] net: pass the packets ifb hands back to the ingress
- flowtables
+Date: Sun, 29 Nov 2026 13:07:02 +0100
+Subject: [PATCH] net: pass the packets ifb hands back to the ingress flowtables
 
-A tc ingress filter that redirects to ifb takes the packet before the
-netfilter ingress hook. ifb hands the packet back with tc_skip_classify
-set, and __netif_receive_skb_core() then skips the netfilter ingress hook
-together with tc. A flowtable on that device never sees such a packet,
-so with an ingress shaper on ifb, as sqm-scripts sets up for the
-download, every packet of an offloaded flow in that direction takes the
-classic forwarding path.
+With an ingress shaper on ifb, as sqm-scripts sets up to shape the
+download of a router, the flowtable no longer offloads that direction:
+every received packet of an offloaded flow takes the classic forwarding
+path, while the other direction stays offloaded. Users see this as
+offloading that stops working once SQM is on.
 
-Run the flowtables of the device's ingress hook on a packet ifb hands
-back, and skip the base chains as before. The base chains sit above tc
-and do not see what tc redirected; a chain that forwards to ifb itself
-would otherwise see the packet again and forward it again. A flowtable
-transmits to the flow's output device and never redirects to ifb, which
-drops what was not redirected to it.
+A tc ingress filter on the device redirects the packet to ifb before the
+netfilter ingress hook runs. ifb hands the packet back to
+netif_receive_skb() with tc_skip_classify set, and
+__netif_receive_skb_core() then jumps past both sch_handle_ingress() and
+nf_ingress(). The flowtable's hook on that device is a netfilter ingress
+hook, so it never sees the packet.
+
+On that hand-back, run only the entries of the device's ingress hook
+that belong to a flowtable (NF_HOOK_OP_NFT_FT), and skip the base chains
+as before. A packet without a flow entry is accepted and continues on the
+classic path as today. A flowtable transmits on the flow's output device
+and never redirects to ifb, so nothing it does brings the packet back to
+this point.
+
+Running the whole ingress hook again on the hand-back is not done: a
+netdev base chain that does "fwd to ifb0" marks the packet as coming from
+ingress, ifb hands it back, and the chain would forward it to ifb0 again,
+a loop. It would also show the base chains packets that tc redirected,
+which they do not see today. With only the flowtables run, the base
+chains still sit above tc and see nothing tc took, so how tc and netfilter
+ingress compose does not change; the flowtable gets the same packet it
+would have got had no shaper been there.
+
+ifb's comment on the hand-back now says that it skips the base chains.
 
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
- include/linux/netfilter_netdev.h | 39 ++++++++++++++++++++++++++++++++
- net/core/dev.c                   | 25 +++++++++++++++++++-
- 2 files changed, 63 insertions(+), 1 deletion(-)
-
 --- a/include/linux/netfilter_netdev.h
 +++ b/include/linux/netfilter_netdev.h
 @@ -38,6 +38,40 @@ static inline int nf_hook_ingress(struct
@@ -122,3 +133,16 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	if (pfmemalloc)
  		goto skip_taps;
+--- a/drivers/net/ifb.c
++++ b/drivers/net/ifb.c
+@@ -102,7 +102,9 @@ static void ifb_ri_tasklet(struct taskle
+ 	}
+ 
+ 	while ((skb = __skb_dequeue(&txp->tq)) != NULL) {
+-		/* Skip tc and netfilter to prevent redirection loop. */
++		/* Skip tc and the netfilter base chains to prevent
++		 * redirection loop.
++		 */
+ 		skb->redirected = 0;
+ #ifdef CONFIG_NET_CLS_ACT
+ 		skb->tc_skip_classify = 1;
