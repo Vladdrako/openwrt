@@ -127,7 +127,7 @@ OpenWrt only, not posted upstream.
  
  	prev_qlen = sch->q.qlen;
  	prev_backlog = sch->qstats.backlog;
-@@ -2586,14 +2628,31 @@ static struct sk_buff *cake_dequeue(stru
+@@ -2588,15 +2588,32 @@
  	struct cake_sched_data *q = qdisc_priv(sch);
  	struct cake_tin_data *b = &q->tins[q->cur_tin];
  	enum skb_drop_reason reason;
@@ -136,6 +136,7 @@ OpenWrt only, not posted upstream.
  	struct list_head *head;
  	bool first_flow = true;
  	struct sk_buff *skb;
+ 	u64 ce_threshold;
  	u64 delay;
 +	ktime_t now;
  	u32 len;
