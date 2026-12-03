@@ -1,13 +1,18 @@
 From b4fe1f680ba28588c330bcd65156ef7f8423426c Mon Sep 17 00:00:00 2001
 From: Christian Marangi <ansuelsmth@gmail.com>
 Date: Thu, 15 Jun 2023 19:44:53 +0200
-Subject: [PATCH] nl80211: add support for QAM-256 in 2.4GHz 802.11n
+Subject: nl80211: add support for QAM-256 in 2.4GHz 802.11n
 
 Add support for QAM-256 in 2.4GHz 802.11n where VHT rates are set in
 2.4GHz 802.11n mode.
 
-To identify if we are using this non-standard mode, we refer to the
-hostapd conf providing vht_capab config.
+When a 2.4GHz radio advertises VHT MCS rates through nl80211, include
+VHT20 (and VHT40 when HT40 is supported) in the htmodelist so clients and
+LuCI can discover the non-standard QAM-256 modes.
+
+For the current operating mode, also treat a hostapd BSS with vht_capab
+set as VHT20/VHT40 instead of HT20/HT40. hostapd only exports vht_capab
+for a 2.4GHz BSS after the QAM-256 extension has been enabled.
 
 Signed-off-by: Christian Marangi <ansuelsmth@gmail.com>
 ---
