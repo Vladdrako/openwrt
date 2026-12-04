@@ -1,4 +1,3 @@
-#include "ipq6018-reserved-memory.dtsi"
 #include "ipq6018-nss.dtsi"
 #include "ipq6018-cp-cpu.dtsi"
 #include "ipq6018-512m.dtsi"
