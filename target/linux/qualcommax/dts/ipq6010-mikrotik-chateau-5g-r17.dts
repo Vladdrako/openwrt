@@ -205,6 +205,7 @@
 };
 
 &blsp1_spi1 {
+	pinctrl-names = "default";
 	status = "okay";
 
 	flash@0 {
