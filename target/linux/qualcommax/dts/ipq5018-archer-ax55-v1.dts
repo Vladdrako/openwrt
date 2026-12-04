@@ -132,6 +132,10 @@
 	status = "okay";
 };
 
+&qfprom {
+	status = "okay";
+};
+
 &qpic_bam {
 	status = "okay";
 };
