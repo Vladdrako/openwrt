@@ -4,59 +4,51 @@
 #include "ipq6018-mp5496.dtsi"
 
 &cpu0 {
-	/delete-property/ cpu-supply;
-	power-domains = <&apc_vreg>;
-	power-domain-names = "cpr";
+	cpu-supply = <&apc_vreg>;
 };
 
 &cpu1 {
-	/delete-property/ cpu-supply;
-	power-domains = <&apc_vreg>;
-	power-domain-names = "cpr";
+	cpu-supply = <&apc_vreg>;
 };
 
 &cpu2 {
-	/delete-property/ cpu-supply;
-	power-domains = <&apc_vreg>;
-	power-domain-names = "cpr";
+	cpu-supply = <&apc_vreg>;
 };
 
 &cpu3 {
-	/delete-property/ cpu-supply;
-	power-domains = <&apc_vreg>;
-	power-domain-names = "cpr";
+	cpu-supply = <&apc_vreg>;
 };
 
 &cpu_opp_table {
 	opp-864000000 {
-		required-opps = <&apc_opp1>;
+		opp-microvolt = <1>;
 	};
 
 	opp-1056000000 {
-		required-opps = <&apc_opp2>;
+		opp-microvolt = <2>;
 	};
 
 	opp-1200000000 {
-		required-opps = <&apc_opp3>;
+		opp-microvolt = <3>;
 	};
 
 	opp-1320000000 {
-		required-opps = <&apc_opp3>;
+		opp-microvolt = <3>;
 	};
 
 	opp-1440000000 {
-		required-opps = <&apc_opp4>;
+		opp-microvolt = <4>;
 	};
 
 	opp-1512000000 {
-		required-opps = <&apc_opp5>;
+		opp-microvolt = <5>;
 	};
 
 	opp-1608000000 {
-		required-opps = <&apc_opp5>;
+		opp-microvolt = <5>;
 	};
 
 	opp-1800000000 {
-		required-opps = <&apc_opp6>;
+		opp-microvolt = <6>;
 	};
 };
