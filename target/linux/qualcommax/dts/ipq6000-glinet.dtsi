@@ -70,15 +70,15 @@
 };
 
 &tlmm {
-	mdio_pins: mdio-state {
-		mdc-pins {
+	mdio_pins: mdio-pins {
+		mdc {
 			pins = "gpio64";
 			function = "mdc";
 			drive-strength = <8>;
 			bias-pull-up;
 		};
 
-		mdio-pins {
+		mdio {
 			pins = "gpio65";
 			function = "mdio";
 			drive-strength = <8>;
@@ -86,8 +86,8 @@
 		};
 	};
 
-	tluart_pins: tluart-state {
-		mux-pins {
+	tluart_pins: tluart-pins {
+		mux {
 			pins = "gpio75", "gpio76";
 			function = "blsp3_uart";
 			drive-strength = <8>;
@@ -95,8 +95,8 @@
 		};
 	};
 
-	hsuart_pins: hsuart-state {
-		mux-pins {
+	hsuart_pins: hsuart-pins {
+		mux {
 			pins = "gpio57", "gpio58";
 			function = "blsp4_uart";
 			drive-strength = <8>;

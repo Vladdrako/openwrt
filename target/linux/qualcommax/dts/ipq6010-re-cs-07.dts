@@ -32,8 +32,8 @@
 };
 
 &tlmm {
-	button_pins: button-state {
-		mux-pins {
+	button_pins: button-pins {
+		mux {
 			pins = "gpio56";
 			function = "gpio";
 			drive-strength = <8>;

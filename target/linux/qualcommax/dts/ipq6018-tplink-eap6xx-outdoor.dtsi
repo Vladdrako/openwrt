@@ -65,15 +65,15 @@
 };
 
 &tlmm {
-	mdio_pins: mdio-state {
-		mdc-pins {
+	mdio_pins: mdio-pins {
+		mdc {
 			pins = "gpio64";
 			function = "mdc";
 			drive-strength = <8>;
 			bias-pull-up;
 		};
 
-		mdio-pins {
+		mdio {
 			pins = "gpio65";
 			function = "mdio";
 			drive-strength = <8>;
@@ -81,13 +81,13 @@
 		};
 	};
 
-	phy_reset_pin: phy-reset-state {
+	phy_reset_pin: phy-reset-pin {
 		pins = "gpio77";
 		function = "gpio";
 		bias-pull-up;
 	};
 
-	led-enable-hog {
+	led_enable {
 		gpio-hog;
 		output-high;
 		gpios = <36 GPIO_ACTIVE_HIGH>;
