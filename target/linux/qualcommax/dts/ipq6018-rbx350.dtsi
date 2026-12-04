@@ -42,38 +42,38 @@
 	leds {
 		compatible = "gpio-leds";
 
-		led-power-green {
+		power_green {
 			function = LED_FUNCTION_POWER;
 			color = <LED_COLOR_ID_GREEN>;
 			gpios = <&tlmm 34 GPIO_ACTIVE_LOW>;
 			default-state = "on";
 		};
 
-		led-power-red {
+		power_red {
 			function = LED_FUNCTION_FAULT;
 			color = <LED_COLOR_ID_RED>;
 			gpios = <&tlmm 35 GPIO_ACTIVE_LOW>;
 		};
 
-		led_status_white: led-status-white {
+		led_status_white: status_white {
 			function = LED_FUNCTION_STATUS;
 			color = <LED_COLOR_ID_WHITE>;
 			gpios = <&tlmm 37 GPIO_ACTIVE_LOW>;
 		};
 
-		led-status-green {
+		status_green {
 			function = LED_FUNCTION_STATUS;
 			color = <LED_COLOR_ID_GREEN>;
 			gpios = <&tlmm 76 GPIO_ACTIVE_LOW>;
 		};
 
-		led_status_red: led-status-red {
+		led_status_red: status_red {
 			function = LED_FUNCTION_STATUS;
 			color = <LED_COLOR_ID_RED>;
 			gpios = <&tlmm 77 GPIO_ACTIVE_LOW>;
 		};
 
-		led_status_blue: led-status-blue {
+		led_status_blue: status_blue {
 			function = LED_FUNCTION_STATUS;
 			color = <LED_COLOR_ID_BLUE>;
 			gpios = <&tlmm 78 GPIO_ACTIVE_LOW>;

@@ -47,19 +47,19 @@
 	leds {
 		compatible = "gpio-leds";
 
-		led_system: led-system {
+		led_system: system {
 			color = <LED_COLOR_ID_RED>;
 			function = LED_FUNCTION_STATUS;
 			gpios = <&tlmm 32 GPIO_ACTIVE_HIGH>;
 		};
 
-		led-wlan2g {
+		wlan2g {
 			color = <LED_COLOR_ID_GREEN>;
 			function = LED_FUNCTION_WLAN_2GHZ;
 			gpios = <&tlmm 37 GPIO_ACTIVE_HIGH>;
 		};
 
-		led-wlan5g {
+		wlan5g {
 			color = <LED_COLOR_ID_BLUE>;
 			function = LED_FUNCTION_WLAN_5GHZ;
 			gpios = <&tlmm 35 GPIO_ACTIVE_HIGH>;
