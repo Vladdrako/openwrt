@@ -30,7 +30,7 @@
 	keys {
 		compatible = "gpio-keys";
 
-		button-reset {
+		reset {
 			label = "reset";
 			gpios = <&tlmm 9 GPIO_ACTIVE_LOW>;
 			linux,code = <KEY_RESTART>;

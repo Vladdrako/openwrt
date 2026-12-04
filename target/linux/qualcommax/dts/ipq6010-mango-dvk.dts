@@ -25,7 +25,7 @@
 	keys {
 		compatible = "gpio-keys";
 
-		button-wps {
+		wps {
 			label = "wps";
 			gpios = <&tlmm 79 GPIO_ACTIVE_LOW>;
 			linux,code = <KEY_WPS_BUTTON>;
