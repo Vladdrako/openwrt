@@ -38,7 +38,7 @@ Signed-off-by: Bjorn Andersson <andersson@kernel.org>
  };
 --- a/arch/arm64/boot/dts/qcom/ipq6018.dtsi
 +++ b/arch/arm64/boot/dts/qcom/ipq6018.dtsi
-@@ -550,12 +550,10 @@
+@@ -534,12 +534,10 @@
  			status = "disabled";
  		};
  
@@ -55,7 +55,7 @@ Signed-off-by: Bjorn Andersson <andersson@kernel.org>
  			clocks = <&gcc GCC_USB1_MASTER_CLK>,
  				 <&gcc GCC_USB1_SLEEP_CLK>,
  				 <&gcc GCC_USB1_MOCK_UTMI_CLK>;
-@@ -568,26 +566,25 @@
+@@ -552,26 +550,25 @@
  			assigned-clock-rates = <133330000>,
  					       <24000000>;
  
@@ -96,7 +96,7 @@ Signed-off-by: Bjorn Andersson <andersson@kernel.org>
  		};
  
  		sdhc: mmc@7804000 {
-@@ -795,21 +792,18 @@
+@@ -779,21 +776,18 @@
  			status = "disabled";
  		};
  
@@ -127,7 +127,7 @@ Signed-off-by: Bjorn Andersson <andersson@kernel.org>
  
  			assigned-clocks = <&gcc GCC_SYS_NOC_USB0_AXI_CLK>,
  					  <&gcc GCC_USB0_MASTER_CLK>,
-@@ -818,31 +812,28 @@
+@@ -802,31 +796,28 @@
  					       <133330000>,
  					       <24000000>;
  
