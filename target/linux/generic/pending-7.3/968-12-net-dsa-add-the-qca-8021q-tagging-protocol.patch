@@ -41,6 +41,9 @@ QCA_ETYPE (35) in qualcommax; the tagger leaves freeing a dropped skb to
 the caller, and pushes a user tag in place with __vlan_insert_tag(),
 which does not free the skb on failure.]
 
+[7.4: DSA_TAG_PROTO_QCA_8021Q is 39: 7.4 uses 30-36 (ca30cd47fe "net: dsa:
+ tag_ks8995: Add the KS8995 tag handling" is the last), OpenWrt's MxL862xx
+ 802.1Q tagger takes 37 and qca-etype 38.]
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
  include/linux/dsa/tag_qca.h |   5 ++
@@ -74,25 +77,25 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  #define QCA_HDR_RECV_TYPE		GENMASK(10, 6)
 --- a/include/net/dsa.h
 +++ b/include/net/dsa.h
-@@ -60,6 +60,7 @@ struct tc_action;
- #define DSA_TAG_PROTO_YT921X_VALUE		32
- #define DSA_TAG_PROTO_YT922X_VALUE		33
- #define DSA_TAG_PROTO_YT922X_4B_VALUE		34
-+#define DSA_TAG_PROTO_QCA_8021Q_VALUE		36
+@@ -64,6 +64,7 @@ struct tc_action;
+ #define DSA_TAG_PROTO_MXL862_8021Q_VALUE	36
+ #define DSA_TAG_PROTO_YT922X_VALUE		37
+ #define DSA_TAG_PROTO_YT922X_4B_VALUE		38
++#define DSA_TAG_PROTO_QCA_8021Q_VALUE		40
  
  enum dsa_tag_protocol {
  	DSA_TAG_PROTO_NONE		= DSA_TAG_PROTO_NONE_VALUE,
-@@ -97,6 +98,7 @@ enum dsa_tag_protocol {
- 	DSA_TAG_PROTO_YT921X		= DSA_TAG_PROTO_YT921X_VALUE,
- 	DSA_TAG_PROTO_YT922X		= DSA_TAG_PROTO_YT922X_VALUE,
- 	DSA_TAG_PROTO_YT922X_4B		= DSA_TAG_PROTO_YT922X_4B_VALUE,
+@@ -105,6 +106,7 @@ enum dsa_tag_protocol {
+ 	DSA_TAG_PROTO_KSZ8463		= DSA_TAG_PROTO_KSZ8463_VALUE,
+ 	DSA_TAG_PROTO_MT7628		= DSA_TAG_PROTO_MT7628_VALUE,
+ 	DSA_TAG_PROTO_MXL862_8021Q	= DSA_TAG_PROTO_MXL862_8021Q_VALUE,
 +	DSA_TAG_PROTO_QCA_8021Q		= DSA_TAG_PROTO_QCA_8021Q_VALUE,
  };
  
  struct dsa_switch;
 --- a/net/dsa/Kconfig
 +++ b/net/dsa/Kconfig
-@@ -151,6 +151,14 @@ config NET_DSA_TAG_QCA
+@@ -175,6 +175,14 @@ config NET_DSA_TAG_QCA
  	  Say Y or M if you want to enable support for tagging frames for
  	  the Qualcomm Atheros QCA8K switches.
  
@@ -109,7 +112,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	help
 --- a/net/dsa/Makefile
 +++ b/net/dsa/Makefile
-@@ -34,6 +34,7 @@ obj-$(CONFIG_NET_DSA_TAG_NONE) += tag_no
+@@ -37,6 +37,7 @@ obj-$(CONFIG_NET_DSA_TAG_NONE) += tag_no
  obj-$(CONFIG_NET_DSA_TAG_OCELOT) += tag_ocelot.o
  obj-$(CONFIG_NET_DSA_TAG_OCELOT_8021Q) += tag_ocelot_8021q.o
  obj-$(CONFIG_NET_DSA_TAG_QCA) += tag_qca.o

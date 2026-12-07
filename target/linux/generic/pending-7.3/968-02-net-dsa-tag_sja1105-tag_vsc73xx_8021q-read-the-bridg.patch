@@ -34,7 +34,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 
 --- a/net/dsa/tag_sja1105.c
 +++ b/net/dsa/tag_sja1105.c
-@@ -208,27 +208,34 @@ static u16 sja1105_xmit_tpid(struct dsa_
+@@ -209,27 +209,34 @@ static u16 sja1105_xmit_tpid(struct dsa_
  }
  
  static struct sk_buff *sja1105_imprecise_xmit(struct sk_buff *skb,
@@ -74,7 +74,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	return dsa_8021q_xmit(skb, netdev, sja1105_xmit_tpid(dp), tx_vid);
  }
-@@ -272,7 +279,7 @@ static struct sk_buff *sja1105_xmit(stru
+@@ -273,7 +280,7 @@ static struct sk_buff *sja1105_xmit(stru
  	u16 tx_vid = dsa_tag_8021q_standalone_vid(dp);
  
  	if (skb->offload_fwd_mark)
@@ -83,7 +83,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	/* Transmitting management traffic does not rely upon switch tagging,
  	 * but instead SPI-installed management routes. Part 2 of this
-@@ -303,7 +310,7 @@ static struct sk_buff *sja1110_xmit(stru
+@@ -304,7 +311,7 @@ static struct sk_buff *sja1110_xmit(stru
  	int trailer_pos;
  
  	if (skb->offload_fwd_mark)

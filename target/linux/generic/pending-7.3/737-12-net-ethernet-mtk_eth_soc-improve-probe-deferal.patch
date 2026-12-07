@@ -63,7 +63,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
  void mtk_eth_set_dma_device(struct mtk_eth *eth, struct device *dma_dev)
  {
  	struct net_device *dev, *tmp;
-@@ -5480,6 +5489,28 @@ static int mtk_probe(struct platform_dev
+@@ -5484,6 +5493,28 @@ static int mtk_probe(struct platform_dev
  		}
  	}
  

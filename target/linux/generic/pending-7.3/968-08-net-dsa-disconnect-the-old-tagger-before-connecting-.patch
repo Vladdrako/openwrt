@@ -33,7 +33,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 
 --- a/net/dsa/dsa.c
 +++ b/net/dsa/dsa.c
-@@ -965,6 +965,14 @@ static int dsa_tree_bind_tag_proto(struc
+@@ -966,6 +966,14 @@ static int dsa_tree_bind_tag_proto(struc
  	struct dsa_notifier_tag_proto_info info;
  	int err;
  
@@ -48,7 +48,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	dst->tag_ops = tag_ops;
  
  	/* Notify the switches from this tree about the connection
-@@ -975,10 +983,6 @@ static int dsa_tree_bind_tag_proto(struc
+@@ -976,10 +984,6 @@ static int dsa_tree_bind_tag_proto(struc
  	if (err && err != -EOPNOTSUPP)
  		goto out_disconnect;
  
@@ -59,7 +59,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	return 0;
  
  out_disconnect:
-@@ -986,6 +990,10 @@ out_disconnect:
+@@ -987,6 +991,10 @@ out_disconnect:
  	dsa_tree_notify(dst, DSA_NOTIFIER_TAG_PROTO_DISCONNECT, &info);
  	dst->tag_ops = old_tag_ops;
  

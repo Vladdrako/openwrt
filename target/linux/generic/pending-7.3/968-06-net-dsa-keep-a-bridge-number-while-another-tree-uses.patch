@@ -25,7 +25,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 
 --- a/net/dsa/dsa.c
 +++ b/net/dsa/dsa.c
-@@ -176,10 +176,13 @@ unsigned int dsa_bridge_num_get(const st
+@@ -177,10 +177,13 @@ unsigned int dsa_bridge_num_get(const st
  void dsa_bridge_num_put(const struct net_device *bridge_dev,
  			unsigned int bridge_num)
  {

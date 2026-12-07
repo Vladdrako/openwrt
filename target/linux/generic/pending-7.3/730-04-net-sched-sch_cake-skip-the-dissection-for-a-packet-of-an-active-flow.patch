@@ -1,7 +1,8 @@
-From 6f5f5071415fed57304c1010c5c821a18f0a2d23 Mon Sep 17 00:00:00 2001
+From 4e5e1f1b3129ab7dc4c0a90672f57a02576311c1 Mon Sep 17 00:00:00 2001
 From: Julius Bairaktaris <julius@bairaktaris.de>
-Date: Sun, 29 Nov 2026 16:11:44 +0100
-Subject: [PATCH] net/sched: sch_cake: skip the dissection for a packet of an active flow
+Date: Sun, 22 Nov 2026 16:12:39 +0100
+Subject: [PATCH] net/sched: sch_cake: skip the dissection for
+ a packet of an active flow
 
 When the flow mode hashes flows and the skb carries an L4 hash,
 cake_hash() takes skb->hash as the flow hash. In the dual-srchost,
@@ -23,13 +24,20 @@ shortcut.
 Each packet ends up in the queue, with the host indices and the
 counters, that the full path gives it: per-flow and per-host isolation
 are unchanged, and two flows with the same skb->hash share one queue as
-they did before.
+they did before. A packet that misses scans the set twice, eight tag
+compares. With nat and no host hashing, a packet without a conntrack
+tuple now skips the dissection with no queue check, which picks the
+queue the full path picked.
+
+In a perf profile of a shaped download on a Xiaomi AX3600 (IPQ8074,
+OpenWrt's 6.18 kernel) before this change, the dissection and the two
+host hashes took 736 of 11380 cycles per received packet (one profile).
 
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/net/sched/sch_cake.c
 +++ b/net/sched/sch_cake.c
-@@ -587,26 +587,41 @@ static enum skb_drop_reason cobalt_shoul
+@@ -594,26 +594,41 @@ static enum qdisc_drop_reason cobalt_sho
  	return reason;
  }
  
@@ -80,7 +88,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	if (ip != keys->addrs.v4addrs.dst) {
  		keys->addrs.v4addrs.dst = ip;
  		upd = true;
-@@ -615,12 +630,12 @@ static bool cake_update_flowkeys(struct
+@@ -622,12 +637,12 @@ static bool cake_update_flowkeys(struct
  	if (keys->ports.ports) {
  		__be16 port;
  
@@ -95,7 +103,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		if (port != keys->ports.dst) {
  			keys->ports.dst = port;
  			upd = true;
-@@ -704,6 +719,25 @@ static u16 cake_get_flow_quantum(struct
+@@ -711,6 +726,25 @@ static u16 cake_get_flow_quantum(struct
  		(u16)prandom_u32_state(&q->dither)) >> 16;
  }
  
@@ -121,7 +129,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  static u32 cake_hash(struct cake_tin_data *q, const struct sk_buff *skb,
  		     int flow_mode, u16 flow_override, u16 host_override)
  {
-@@ -714,6 +748,8 @@ static u32 cake_hash(struct cake_tin_dat
+@@ -721,6 +755,8 @@ static u32 cake_hash(struct cake_tin_dat
  	u16 reduced_hash, srchost_idx, dsthost_idx;
  	struct flow_keys keys, host_keys;
  	bool use_skbhash = skb->l4_hash;
@@ -130,7 +138,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	if (unlikely(flow_mode == CAKE_FLOW_NONE))
  		return 0;
-@@ -725,11 +761,23 @@ static u32 cake_hash(struct cake_tin_dat
+@@ -732,11 +768,23 @@ static u32 cake_hash(struct cake_tin_dat
  	if ((!hash_flows || (use_skbhash && !nat_enabled)) && !hash_hosts)
  		goto skip_hash;
  

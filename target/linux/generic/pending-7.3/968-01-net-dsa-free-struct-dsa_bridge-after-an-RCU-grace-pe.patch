@@ -35,7 +35,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 
 --- a/include/net/dsa.h
 +++ b/include/net/dsa.h
-@@ -238,6 +238,7 @@ struct dsa_bridge {
+@@ -246,6 +246,7 @@ struct dsa_bridge {
  	unsigned int num;
  	bool tx_fwd_offload;
  	refcount_t refcount;
@@ -43,7 +43,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  };
  
  struct dsa_port {
-@@ -298,6 +299,11 @@ struct dsa_port {
+@@ -306,6 +307,11 @@ struct dsa_port {
  	struct device_node	*dn;
  	unsigned int		ageing_time;
  
@@ -55,7 +55,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	struct dsa_bridge	*bridge;
  	struct devlink_port	devlink_port;
  	struct phylink		*pl;
-@@ -768,12 +774,16 @@ struct net_device *dsa_port_to_bridge_po
+@@ -776,12 +782,16 @@ struct net_device *dsa_port_to_bridge_po
  static inline struct net_device *
  dsa_port_bridge_dev_get(const struct dsa_port *dp)
  {

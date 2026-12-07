@@ -27,11 +27,15 @@ is only written when jiffies has changed.
 [6.18: ppp_unregister_channel() clears pch->chan before it disconnects
  the channel, so read it with READ_ONCE() and take the locked path when
  it is NULL; use ppp->dev.]
+[7.4: struct ppp_channel has xmit_offload since 0de4e69cd021 ("ppp:
+ linearize and segment bridged packets when required"), lockless_xmit
+ follows it; the device is netdev_from_priv(ppp) since 5aed8f4044 ("ppp:
+ use netdev_from_priv()"). The NULL check on pch->chan stays.]
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/drivers/net/ppp/ppp_generic.c
 +++ b/drivers/net/ppp/ppp_generic.c
-@@ -833,7 +833,7 @@ static long ppp_ioctl(struct file *file,
+@@ -824,7 +824,7 @@ static long ppp_ioctl(struct file *file,
  		if (!(ppp->flags & SC_MULTILINK) && (val & SC_MULTILINK))
  			ppp->nextseq = 0;
  #endif
@@ -40,7 +44,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		ppp_unlock(ppp);
  		if (cflags & SC_CCP_OPEN)
  			ppp_ccp_closed(ppp);
-@@ -953,7 +953,7 @@ static long ppp_ioctl(struct file *file,
+@@ -944,7 +944,7 @@ static long ppp_ioctl(struct file *file,
  		ppp_lock(ppp);
  		if (*which)
  			bpf_prog_destroy(*which);
@@ -49,7 +53,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		ppp_unlock(ppp);
  		err = 0;
  		break;
-@@ -1019,7 +1019,7 @@ static long ppp_compat_ioctl(struct file
+@@ -1010,7 +1010,7 @@ static long ppp_compat_ioctl(struct file
  			ppp_lock(ppp);
  			if (*which)
  				bpf_prog_destroy(*which);
@@ -58,7 +62,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  			ppp_unlock(ppp);
  			err = 0;
  			break;
-@@ -1574,7 +1574,7 @@ static void ppp_dev_uninit(struct net_de
+@@ -1565,7 +1565,7 @@ static void ppp_dev_uninit(struct net_de
  	struct ppp_net *pn = ppp_pernet(ppp->ppp_net);
  
  	ppp_lock(ppp);
@@ -67,8 +71,8 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	ppp_unlock(ppp);
  
  	mutex_lock(&pn->all_ppp_mutex);
-@@ -1674,8 +1674,74 @@ static void ppp_xmit_flush(struct ppp *p
- 	netif_wake_queue(ppp->dev);
+@@ -1661,8 +1661,74 @@ static void ppp_xmit_flush(struct ppp *p
+ 	netif_wake_queue(netdev_from_priv(ppp));
  }
  
 +/*
@@ -91,7 +95,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 + */
 +static bool ppp_xmit_lockless(struct ppp *ppp, struct sk_buff *skb)
 +{
-+	struct net_device *dev = ppp->dev;
++	struct net_device *dev = netdev_from_priv(ppp);
 +	unsigned int flags = READ_ONCE(ppp->flags);
 +	unsigned long now = jiffies;
 +	int proto = PPP_PROTO(skb);
@@ -142,7 +146,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	ppp_xmit_lock(ppp);
  	if (unlikely(ppp->closing)) {
  		kfree_skb(skb);
-@@ -3123,11 +3189,17 @@ ppp_set_compress(struct ppp *ppp, struct
+@@ -3167,11 +3233,17 @@ ppp_set_compress(struct ppp *ppp, struct
  			ocomp = ppp->xcomp;
  			ostate = ppp->xc_state;
  			ppp->xcomp = cp;
@@ -161,7 +165,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  			}
  			err = 0;
  		} else
-@@ -3255,11 +3327,11 @@ ppp_ccp_closed(struct ppp *ppp)
+@@ -3299,11 +3371,11 @@ ppp_ccp_closed(struct ppp *ppp)
  	struct compressor *xcomp, *rcomp;
  
  	ppp_lock(ppp);
@@ -177,10 +181,10 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	rstate = ppp->rc_state;
 --- a/include/linux/ppp_channel.h
 +++ b/include/linux/ppp_channel.h
-@@ -43,6 +43,7 @@ struct ppp_channel {
- 	void		*ppp;		/* opaque to channel */
+@@ -44,6 +44,7 @@ struct ppp_channel {
  	int		speed;		/* transfer rate (bytes/second) */
  	bool		direct_xmit;	/* no qdisc, xmit directly */
+ 	bool		xmit_offload;	/* accepts GSO and CHECKSUM_PARTIAL skbs */
 +	bool		lockless_xmit;	/* concurrent start_xmit, never 0 */
  };
  

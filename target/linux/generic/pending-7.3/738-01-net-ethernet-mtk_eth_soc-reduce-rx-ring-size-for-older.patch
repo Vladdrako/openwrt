@@ -30,11 +30,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
 
 --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
 +++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
-<<<<<<< HEAD:target/linux/generic/pending-6.18/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
-@@ -5776,7 +5776,7 @@ static const struct mtk_soc_data mt2701_
-=======
-@@ -5759,7 +5759,7 @@ static const struct mtk_soc_data mt2701_
->>>>>>> db7b20389d0 (kernel/generic: create files for v7.3 (from v6.18)):target/linux/generic/pending-7.3/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
+@@ -5780,7 +5780,7 @@ static const struct mtk_soc_data mt2701_
  		DESC_SIZE(struct mtk_rx_dma),
  		.irq_done_mask = MTK_RX_DONE_INT,
  		.dma_l4_valid = RX_DMA_L4_VALID,
@@ -43,11 +39,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
  		.dma_max_len = MTK_TX_DMA_BUF_LEN,
  		.dma_len_offset = 16,
  	},
-<<<<<<< HEAD:target/linux/generic/pending-6.18/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
-@@ -5804,7 +5804,7 @@ static const struct mtk_soc_data mt7621_
-=======
-@@ -5787,7 +5787,7 @@ static const struct mtk_soc_data mt7621_
->>>>>>> db7b20389d0 (kernel/generic: create files for v7.3 (from v6.18)):target/linux/generic/pending-7.3/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
+@@ -5808,7 +5808,7 @@ static const struct mtk_soc_data mt7621_
  		DESC_SIZE(struct mtk_rx_dma),
  		.irq_done_mask = MTK_RX_DONE_INT,
  		.dma_l4_valid = RX_DMA_L4_VALID,
@@ -56,11 +48,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
  		.dma_max_len = MTK_TX_DMA_BUF_LEN,
  		.dma_len_offset = 16,
  	},
-<<<<<<< HEAD:target/linux/generic/pending-6.18/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
-@@ -5834,7 +5834,7 @@ static const struct mtk_soc_data mt7622_
-=======
-@@ -5817,7 +5817,7 @@ static const struct mtk_soc_data mt7622_
->>>>>>> db7b20389d0 (kernel/generic: create files for v7.3 (from v6.18)):target/linux/generic/pending-7.3/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
+@@ -5838,7 +5838,7 @@ static const struct mtk_soc_data mt7622_
  		DESC_SIZE(struct mtk_rx_dma),
  		.irq_done_mask = MTK_RX_DONE_INT,
  		.dma_l4_valid = RX_DMA_L4_VALID,
@@ -69,11 +57,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
  		.dma_max_len = MTK_TX_DMA_BUF_LEN,
  		.dma_len_offset = 16,
  	},
-<<<<<<< HEAD:target/linux/generic/pending-6.18/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
-@@ -5863,7 +5863,7 @@ static const struct mtk_soc_data mt7623_
-=======
-@@ -5846,7 +5846,7 @@ static const struct mtk_soc_data mt7623_
->>>>>>> db7b20389d0 (kernel/generic: create files for v7.3 (from v6.18)):target/linux/generic/pending-7.3/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
+@@ -5867,7 +5867,7 @@ static const struct mtk_soc_data mt7623_
  		DESC_SIZE(struct mtk_rx_dma),
  		.irq_done_mask = MTK_RX_DONE_INT,
  		.dma_l4_valid = RX_DMA_L4_VALID,
@@ -82,11 +66,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
  		.dma_max_len = MTK_TX_DMA_BUF_LEN,
  		.dma_len_offset = 16,
  	},
-<<<<<<< HEAD:target/linux/generic/pending-6.18/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
-@@ -5889,7 +5889,7 @@ static const struct mtk_soc_data mt7629_
-=======
-@@ -5872,7 +5872,7 @@ static const struct mtk_soc_data mt7629_
->>>>>>> db7b20389d0 (kernel/generic: create files for v7.3 (from v6.18)):target/linux/generic/pending-7.3/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
+@@ -5893,7 +5893,7 @@ static const struct mtk_soc_data mt7629_
  		DESC_SIZE(struct mtk_rx_dma),
  		.irq_done_mask = MTK_RX_DONE_INT,
  		.dma_l4_valid = RX_DMA_L4_VALID,
@@ -95,11 +75,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
  		.dma_max_len = MTK_TX_DMA_BUF_LEN,
  		.dma_len_offset = 16,
  	},
-<<<<<<< HEAD:target/linux/generic/pending-6.18/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
-@@ -5921,7 +5921,7 @@ static const struct mtk_soc_data mt7981_
-=======
-@@ -5904,7 +5904,7 @@ static const struct mtk_soc_data mt7981_
->>>>>>> db7b20389d0 (kernel/generic: create files for v7.3 (from v6.18)):target/linux/generic/pending-7.3/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
+@@ -5925,7 +5925,7 @@ static const struct mtk_soc_data mt7981_
  		.dma_l4_valid = RX_DMA_L4_VALID_V2,
  		.dma_max_len = MTK_TX_DMA_BUF_LEN,
  		.dma_len_offset = 16,
@@ -108,11 +84,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
  	},
  };
  
-<<<<<<< HEAD:target/linux/generic/pending-6.18/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
-@@ -5951,7 +5951,7 @@ static const struct mtk_soc_data mt7986_
-=======
-@@ -5934,7 +5934,7 @@ static const struct mtk_soc_data mt7986_
->>>>>>> db7b20389d0 (kernel/generic: create files for v7.3 (from v6.18)):target/linux/generic/pending-7.3/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
+@@ -5955,7 +5955,7 @@ static const struct mtk_soc_data mt7986_
  		.dma_l4_valid = RX_DMA_L4_VALID_V2,
  		.dma_max_len = MTK_TX_DMA_BUF_LEN,
  		.dma_len_offset = 16,
@@ -121,11 +93,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
  	},
  };
  
-<<<<<<< HEAD:target/linux/generic/pending-6.18/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
-@@ -6004,7 +6004,7 @@ static const struct mtk_soc_data rt5350_
-=======
-@@ -5987,7 +5987,7 @@ static const struct mtk_soc_data rt5350_
->>>>>>> db7b20389d0 (kernel/generic: create files for v7.3 (from v6.18)):target/linux/generic/pending-7.3/738-01-net-ethernet-mtk_eth_soc-reduce-rx-ring-size-for-older.patch
+@@ -6008,7 +6008,7 @@ static const struct mtk_soc_data rt5350_
  		.dma_l4_valid = RX_DMA_L4_VALID_PDMA,
  		.dma_max_len = MTK_TX_DMA_BUF_LEN,
  		.dma_len_offset = 16,

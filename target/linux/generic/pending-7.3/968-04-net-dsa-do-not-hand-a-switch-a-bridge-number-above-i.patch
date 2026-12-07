@@ -37,7 +37,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 
 --- a/net/dsa/dsa.c
 +++ b/net/dsa/dsa.c
-@@ -162,6 +162,11 @@ unsigned int dsa_bridge_num_get(const st
+@@ -163,6 +163,11 @@ unsigned int dsa_bridge_num_get(const st
  			return 0;
  
  		set_bit(bridge_num, &dsa_fwd_offloading_bridges);

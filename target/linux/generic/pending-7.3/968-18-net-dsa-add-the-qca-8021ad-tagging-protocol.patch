@@ -33,6 +33,7 @@ such as stmmac without NETIF_F_HW_VLAN_STAG_RX, for which an outer
 [OpenWrt 6.18: DSA_TAG_PROTO_QCA_8021AD is 37, the next value after
 QCA_8021Q (36).]
 
+[7.4: DSA_TAG_PROTO_QCA_8021AD is 40, after QCA_8021Q.]
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
  drivers/net/dsa/qca/qca8k-8xxx.c | 34 ++++++++++----
@@ -180,17 +181,17 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  #define QCA_HDR_RECV_PRIORITY		GENMASK(13, 11)
 --- a/include/net/dsa.h
 +++ b/include/net/dsa.h
-@@ -61,6 +61,7 @@ struct tc_action;
- #define DSA_TAG_PROTO_YT922X_VALUE		33
- #define DSA_TAG_PROTO_YT922X_4B_VALUE		34
- #define DSA_TAG_PROTO_QCA_8021Q_VALUE		36
-+#define DSA_TAG_PROTO_QCA_8021AD_VALUE		37
+@@ -65,6 +65,7 @@ struct tc_action;
+ #define DSA_TAG_PROTO_YT922X_VALUE		37
+ #define DSA_TAG_PROTO_YT922X_4B_VALUE		38
+ #define DSA_TAG_PROTO_QCA_8021Q_VALUE		40
++#define DSA_TAG_PROTO_QCA_8021AD_VALUE		41
  
  enum dsa_tag_protocol {
  	DSA_TAG_PROTO_NONE		= DSA_TAG_PROTO_NONE_VALUE,
-@@ -99,6 +100,7 @@ enum dsa_tag_protocol {
- 	DSA_TAG_PROTO_YT922X		= DSA_TAG_PROTO_YT922X_VALUE,
- 	DSA_TAG_PROTO_YT922X_4B		= DSA_TAG_PROTO_YT922X_4B_VALUE,
+@@ -107,6 +108,7 @@ enum dsa_tag_protocol {
+ 	DSA_TAG_PROTO_MT7628		= DSA_TAG_PROTO_MT7628_VALUE,
+ 	DSA_TAG_PROTO_MXL862_8021Q	= DSA_TAG_PROTO_MXL862_8021Q_VALUE,
  	DSA_TAG_PROTO_QCA_8021Q		= DSA_TAG_PROTO_QCA_8021Q_VALUE,
 +	DSA_TAG_PROTO_QCA_8021AD	= DSA_TAG_PROTO_QCA_8021AD_VALUE,
  };
@@ -198,7 +199,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  struct dsa_switch;
 --- a/net/dsa/Kconfig
 +++ b/net/dsa/Kconfig
-@@ -155,9 +155,9 @@ config NET_DSA_TAG_QCA_8021Q
+@@ -179,9 +179,9 @@ config NET_DSA_TAG_QCA_8021Q
  	tristate "Tag driver for Qualcomm Atheros QCA8K switches, using VLAN"
  	help
  	  Say Y or M if you want to enable support for tagging frames for
