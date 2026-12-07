@@ -19,7 +19,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/lib/crypto/Kconfig
 +++ b/lib/crypto/Kconfig
-@@ -37,7 +37,7 @@ config CRYPTO_LIB_BLAKE2S_ARCH
+@@ -102,7 +102,7 @@ config CRYPTO_LIB_BLAKE2S_ARCH
  	default y if X86_64
  
  config CRYPTO_LIB_CHACHA
@@ -28,7 +28,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	select CRYPTO_LIB_UTILS
  	help
  	  Enable the ChaCha library interface.  Select this if your module uses
-@@ -56,7 +56,7 @@ config CRYPTO_LIB_CHACHA_ARCH
+@@ -121,7 +121,7 @@ config CRYPTO_LIB_CHACHA_ARCH
  	default y if X86_64
  
  config CRYPTO_LIB_CURVE25519
@@ -37,8 +37,8 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	select CRYPTO_LIB_UTILS
  	help
  	  The Curve25519 library functions.  Select this if your module uses any
-@@ -91,7 +91,7 @@ config CRYPTO_LIB_MD5_ARCH
- 	default y if SPARC64
+@@ -186,7 +186,7 @@ config CRYPTO_LIB_NH_ARCH
+ 	default y if X86_64
  
  config CRYPTO_LIB_POLY1305
 -	tristate
@@ -46,7 +46,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	help
  	  The Poly1305 library functions.  Select this if your module uses any
  	  of the functions from <crypto/poly1305.h>.
-@@ -126,7 +126,7 @@ config CRYPTO_LIB_POLY1305_RSIZE
+@@ -221,7 +221,7 @@ config CRYPTO_LIB_POLY1305_RSIZE
  	default 1
  
  config CRYPTO_LIB_CHACHA20POLY1305
