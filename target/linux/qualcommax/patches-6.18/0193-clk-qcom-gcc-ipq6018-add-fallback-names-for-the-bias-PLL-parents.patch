@@ -62,7 +62,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  };
  
  static const struct parent_map gcc_xo_uniphy0_tx_rx_ubi32_bias_map[] = {
-@@ -1926,7 +1926,7 @@ static const struct clk_parent_data
+@@ -1920,7 +1920,7 @@ static const struct clk_parent_data
  	{ .fw_name = "xo" },
  	{ .hw = &gpll0.clkr.hw },
  	{ .hw = &gpll2.clkr.hw },

@@ -1,15 +1,13 @@
-From 6579a36743c1e7af96bce61f9c8b23d375214dfa Mon Sep 17 00:00:00 2001
+From 84bb18eee71b7bdf202b47812d261208e735ac0e Mon Sep 17 00:00:00 2001
 From: George Moussalem <george.moussalem@outlook.com>
-Date: Thu, 1 Oct 2026 11:53:48 +0400
-Subject: [PATCH] arm64: dts: qcom: ipq6018: Flatten usb controller nodes
+Date: Tue, 25 Aug 2026 12:01:09 +0400
+Subject: [PATCH v3 07/10] arm64: dts: qcom: ipq6018: Flatten usb controller
+ nodes
 
 Flatten usb controller nodes and update to using latest bindings and
 flattened driver approach.
 
-Reviewed-by: Konrad Dybcio <konrad.dybcio@oss.qualcomm.com>
 Signed-off-by: George Moussalem <george.moussalem@outlook.com>
-Link: https://patch.msgid.link/20261001-ipq-flatten-usb-v4-5-486a4d5ede30@outlook.com
-Signed-off-by: Bjorn Andersson <andersson@kernel.org>
 ---
  arch/arm64/boot/dts/qcom/ipq6018-cp01-c1.dts |  6 +-
  arch/arm64/boot/dts/qcom/ipq6018.dtsi        | 93 +++++++++-----------
@@ -38,7 +36,7 @@ Signed-off-by: Bjorn Andersson <andersson@kernel.org>
  };
 --- a/arch/arm64/boot/dts/qcom/ipq6018.dtsi
 +++ b/arch/arm64/boot/dts/qcom/ipq6018.dtsi
-@@ -534,12 +534,10 @@
+@@ -550,12 +550,10 @@
  			status = "disabled";
  		};
  
@@ -55,7 +53,7 @@ Signed-off-by: Bjorn Andersson <andersson@kernel.org>
  			clocks = <&gcc GCC_USB1_MASTER_CLK>,
  				 <&gcc GCC_USB1_SLEEP_CLK>,
  				 <&gcc GCC_USB1_MOCK_UTMI_CLK>;
-@@ -552,26 +550,25 @@
+@@ -568,26 +566,25 @@
  			assigned-clock-rates = <133330000>,
  					       <24000000>;
  
@@ -96,7 +94,7 @@ Signed-off-by: Bjorn Andersson <andersson@kernel.org>
  		};
  
  		sdhc: mmc@7804000 {
-@@ -779,21 +776,18 @@
+@@ -795,21 +792,18 @@
  			status = "disabled";
  		};
  
@@ -127,7 +125,7 @@ Signed-off-by: Bjorn Andersson <andersson@kernel.org>
  
  			assigned-clocks = <&gcc GCC_SYS_NOC_USB0_AXI_CLK>,
  					  <&gcc GCC_USB0_MASTER_CLK>,
-@@ -802,31 +796,28 @@
+@@ -818,31 +812,28 @@
  					       <133330000>,
  					       <24000000>;
  

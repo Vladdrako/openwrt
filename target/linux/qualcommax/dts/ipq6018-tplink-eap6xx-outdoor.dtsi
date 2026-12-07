@@ -3,10 +3,8 @@
 /dts-v1/;
 
 #include "ipq6018.dtsi"
-#include "ipq6018-reserved-memory.dtsi"
-#include "ipq6018-wcss.dtsi"
-#include "ipq6018-nss.dtsi"
 #include "ipq6018-mp5496.dtsi"
+#include "ipq6018-nss.dtsi"
 #include "ipq6018-ess.dtsi"
 
 #include <dt-bindings/gpio/gpio.h>
@@ -30,7 +28,7 @@
 	keys {
 		compatible = "gpio-keys";
 
-		button-reset {
+		reset {
 			label = "reset";
 			gpios = <&tlmm 9 GPIO_ACTIVE_LOW>;
 			linux,code = <KEY_RESTART>;
@@ -67,15 +65,15 @@
 };
 
 &tlmm {
-	mdio_pins: mdio-state {
-		mdc-pins {
+	mdio_pins: mdio-pins {
+		mdc {
 			pins = "gpio64";
 			function = "mdc";
 			drive-strength = <8>;
 			bias-pull-up;
 		};
 
-		mdio-pins {
+		mdio {
 			pins = "gpio65";
 			function = "mdio";
 			drive-strength = <8>;
@@ -83,13 +81,13 @@
 		};
 	};
 
-	phy_reset_pin: phy-reset-state {
+	phy_reset_pin: phy-reset-pin {
 		pins = "gpio77";
 		function = "gpio";
 		bias-pull-up;
 	};
 
-	led-enable-hog {
+	led_enable {
 		gpio-hog;
 		output-high;
 		gpios = <36 GPIO_ACTIVE_HIGH>;

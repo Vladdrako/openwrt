@@ -3,10 +3,9 @@
 
 /dts-v1/;
 
-#include "ipq6018-nss.dtsi"
+#include "ipq6018.dtsi"
 #include "ipq6018-mp5496.dtsi"
-#include "ipq6018-reserved-memory.dtsi"
-#include "ipq6018-wcss.dtsi
+#include "ipq6018-nss.dtsi"
 #include "ipq6018-512m.dtsi"
 #include "ipq6018-ess.dtsi"
 #include <dt-bindings/gpio/gpio.h>
@@ -39,7 +38,7 @@
 	keys {
 		compatible = "gpio-keys";
 
-		button-reset {
+		reset {
 			label = "reset";
 			gpios = <&tlmm 19 GPIO_ACTIVE_LOW>;
 			linux,code = <KEY_RESTART>;
@@ -49,19 +48,19 @@
 	leds {
 		compatible = "gpio-leds";
 
-		led_system: led-system {
+		led_system: system {
 			color = <LED_COLOR_ID_RED>;
 			function = LED_FUNCTION_STATUS;
 			gpios = <&tlmm 32 GPIO_ACTIVE_HIGH>;
 		};
 
-		led-wlan2g {
+		wlan2g {
 			color = <LED_COLOR_ID_GREEN>;
 			function = LED_FUNCTION_WLAN_2GHZ;
 			gpios = <&tlmm 37 GPIO_ACTIVE_HIGH>;
 		};
 
-		led-wlan5g {
+		wlan5g {
 			color = <LED_COLOR_ID_BLUE>;
 			function = LED_FUNCTION_WLAN_5GHZ;
 			gpios = <&tlmm 35 GPIO_ACTIVE_HIGH>;
@@ -76,15 +75,15 @@
 };
 
 &tlmm {
-	mdio_pins: mdio-state {
-		mdc-pins {
+	mdio_pins: mdio-pins {
+		mdc {
 			pins = "gpio64";
 			function = "mdc";
 			drive-strength = <8>;
 			bias-pull-up;
 		};
 
-		mdio-pins {
+		mdio {
 			pins = "gpio65";
 			function = "mdio";
 			drive-strength = <8>;
