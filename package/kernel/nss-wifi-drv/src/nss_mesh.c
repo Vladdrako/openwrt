@@ -246,7 +246,7 @@ int nss_mesh_add(struct nss_core *core, struct net_device *dev, int link,
 	m->priv = priv;
 	smp_store_release(&m->ops, ops);
 
-	mod_delayed_work(system_wq, &nss_mesh_age,
+	mod_delayed_work(system_dfl_wq, &nss_mesh_age,
 			 msecs_to_jiffies(NSS_MESH_AGE_MS));
 
 	dev_info(core->dev, "mesh %s: link %d encap %d decap %d\n",
@@ -395,7 +395,7 @@ static int nss_mesh_queue_cmd(int if_num, u32 cmd,
 		nss_mesh_queued++;
 	}
 
-	schedule_work(&nss_mesh_work);
+	queue_work(system_dfl_wq, &nss_mesh_work);
 
 	return 0;
 }
@@ -542,8 +542,8 @@ static void nss_mesh_age_fn(struct work_struct *work)
 	}
 
 	if (any)
-		schedule_delayed_work(&nss_mesh_age,
-				      msecs_to_jiffies(NSS_MESH_AGE_MS));
+		queue_delayed_work(system_dfl_wq, &nss_mesh_age,
+				   msecs_to_jiffies(NSS_MESH_AGE_MS));
 }
 
 int nss_wifi_mesh_config(int if_num, u8 ttl, u32 refresh_ms, bool forward)

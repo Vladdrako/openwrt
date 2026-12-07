@@ -1877,7 +1877,7 @@ static void nss_me_update(int if_num, const u8 *mac, u16 proto,
 	}
 	e->want = join;
 	if (e->want != e->in_fw)
-		mod_delayed_work(system_wq, &nss_me_work, 0);
+		mod_delayed_work(system_dfl_wq, &nss_me_work, 0);
 }
 
 static void nss_me_ip4(int if_num, const u8 *mac, __be32 group, bool join)
@@ -2215,7 +2215,7 @@ static void nss_me_sync(struct work_struct *work)
 	}
 
 	if (busy)
-		mod_delayed_work(system_wq, &nss_me_work, NSS_ME_SCAN);
+		mod_delayed_work(system_dfl_wq, &nss_me_work, NSS_ME_SCAN);
 }
 
 /* Without a firmware message: the vdev, or the whole core, is going. */
@@ -2247,7 +2247,7 @@ static void nss_me_peer_gone(const u8 *mac)
 		    nss_me_peer_id(e->if_num, mac) >= 0)
 			continue;
 		e->want = false;
-		mod_delayed_work(system_wq, &nss_me_work, 0);
+		mod_delayed_work(system_dfl_wq, &nss_me_work, 0);
 	}
 }
 

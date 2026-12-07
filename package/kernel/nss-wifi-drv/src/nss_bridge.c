@@ -66,6 +66,7 @@ struct nss_br_conn {
 	struct nf_conn *ct;
 	struct nss_flow_br_dir dir[IP_CT_DIR_MAX];
 	int ifindex[IP_CT_DIR_MAX];
+	int br_ifindex[IP_CT_DIR_MAX];
 	u8 smac[IP_CT_DIR_MAX][ETH_ALEN];
 	u8 seen;
 	u8 state;
@@ -136,6 +137,10 @@ static int nss_br_check(struct sk_buff *skb, const struct nf_conn *ct,
 	in->ifnum = nss_flow_ifnum(nss_br_core, rin->ifindex, &in->mtu);
 	if (in->ifnum < 0 || nss_flow_ifnum(nss_br_core, rout->ifindex, &mtu) < 0)
 		return NSS_BR_PORT;
+	/* The bridge forwards no more than the port takes, and a VLAN port
+	 * may take less than the device under it.
+	 */
+	in->mtu = min(in->mtu, state->in->mtu);
 
 	return NSS_BR_WHY_MAX;
 }
@@ -144,7 +149,7 @@ static unsigned int nss_br_hook(void *priv, struct sk_buff *skb,
 				const struct nf_hook_state *state)
 {
 	struct nss_flow_br_dir in = {};
-	struct net_device *rin, *rout;
+	struct net_device *rin, *rout, *master;
 	enum ip_conntrack_info ctinfo;
 	u16 vid, vtpid;
 	struct nss_br_conn *e;
@@ -210,6 +215,8 @@ static unsigned int nss_br_hook(void *priv, struct sk_buff *skb,
 	ether_addr_copy(in.dmac, eth_hdr(skb)->h_dest);
 	e->dir[dir] = in;
 	e->ifindex[dir] = state->in->ifindex;
+	master = netdev_master_upper_dev_get_rcu(state->in);
+	e->br_ifindex[dir] = master ? master->ifindex : 0;
 	ether_addr_copy(e->smac[dir], eth_hdr(skb)->h_source);
 	if (dir == IP_CT_DIR_ORIGINAL)
 		e->priority = min_t(u32, skb->priority, NSS_BR_MAX_PRIORITY);
@@ -223,7 +230,7 @@ out:
 	spin_unlock_bh(&nss_br_lock);
 
 	if (kick)
-		mod_delayed_work(system_percpu_wq, &nss_br_work, 0);
+		mod_delayed_work(system_dfl_wq, &nss_br_work, 0);
 
 	return NF_ACCEPT;
 }
@@ -264,7 +271,7 @@ static int nss_br_fdb_event(struct notifier_block *nb, unsigned long event,
 	spin_unlock_bh(&nss_br_lock);
 
 	if (kick)
-		mod_delayed_work(system_percpu_wq, &nss_br_work, 0);
+		mod_delayed_work(system_dfl_wq, &nss_br_work, 0);
 
 	return NOTIFY_DONE;
 }
@@ -298,18 +305,45 @@ static void nss_br_push(struct nss_br_conn *e)
 	WRITE_ONCE(e->state, NSS_BR_PUSHED);
 }
 
+/* Whether the bridge port a direction entered by is still a port of the same
+ * bridge and stands on the device, tag and MTU its rule was built with: a VLAN
+ * port is resolved as nss_br_check() did, as the firmware knows only the
+ * device under it.
+ */
+static bool nss_br_port_same(const struct nss_br_conn *e, int d)
+{
+	const struct nss_flow_br_dir *dir = &e->dir[d];
+	struct net_device *port, *master, *dev = NULL;
+	u32 port_mtu = 0, mtu;
+	int real = 0;
+	u16 vid, vtpid;
+
+	rcu_read_lock();
+	port = dev_get_by_index_rcu(&init_net, e->ifindex[d]);
+	master = port ? netdev_master_upper_dev_get_rcu(port) : NULL;
+	if (master && netif_is_bridge_port(port) &&
+	    master->ifindex == e->br_ifindex[d]) {
+		dev = nss_br_real(port, &vid, &vtpid);
+		port_mtu = port->mtu;
+	}
+	if (dev && vid == dir->vid && vtpid == dir->vtpid)
+		real = dev->ifindex;
+	rcu_read_unlock();
+
+	return real && nss_flow_ifnum(nss_br_core, real, &mtu) == dir->ifnum &&
+	       min(mtu, port_mtu) == dir->mtu;
+}
+
 /* What one pushed connection needs: a refreshed entry while the firmware
  * reports traffic, or the reason it goes.
  */
 static int nss_br_keep(struct nss_br_conn *e)
 {
 	unsigned long used;
-	u32 mtu;
 	int d;
 
 	for (d = 0; d < IP_CT_DIR_MAX; d++)
-		if (nss_flow_ifnum(nss_br_core, e->ifindex[d], &mtu) !=
-		    e->dir[d].ifnum)
+		if (!nss_br_port_same(e, d))
 			return NSS_BR_GONE;
 
 	used = nss_flow_br_used(e->ct);
@@ -366,7 +400,7 @@ static void nss_br_gc(struct work_struct *work)
 	list_for_each_entry_safe(e, n, &todo, todo)
 		nss_br_tend(e);
 
-	schedule_delayed_work(&nss_br_work, HZ);
+	queue_delayed_work(system_dfl_wq, &nss_br_work, HZ);
 }
 
 /* Bridged offload is optional: without bridge conntrack the core runs
@@ -394,7 +428,7 @@ void nss_bridge_start(struct nss_core *core)
 	if (ret)
 		goto unhook;
 
-	schedule_delayed_work(&nss_br_work, HZ);
+	queue_delayed_work(system_dfl_wq, &nss_br_work, HZ);
 
 	return;
 

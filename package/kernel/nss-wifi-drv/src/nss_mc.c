@@ -758,7 +758,7 @@ static void nss_mc_queue(struct nss_mc_event *ev)
 	spin_lock_bh(&nss_mc_ev_lock);
 	list_add_tail(&ev->node, &nss_mc_events);
 	spin_unlock_bh(&nss_mc_ev_lock);
-	schedule_work(&nss_mc_work);
+	queue_work(system_dfl_wq, &nss_mc_work);
 }
 
 /* Atomic context: queue a copy, holding the MFC entry until it is read. */
@@ -887,7 +887,7 @@ static int nss_mc_switchdev_event(struct notifier_block *nb,
 	}
 
 	if (READ_ONCE(nss_mc_nroutes))
-		schedule_work(&nss_mc_work);
+		queue_work(system_dfl_wq, &nss_mc_work);
 
 	return NOTIFY_DONE;
 }
@@ -935,7 +935,7 @@ static void nss_mc_learn(u8 family, const union nf_inet_addr *s,
 	}
 
 	if (kick)
-		schedule_work(&nss_mc_work);
+		queue_work(system_dfl_wq, &nss_mc_work);
 }
 
 static unsigned int nss_mc_hook(void *priv, struct sk_buff *skb,
