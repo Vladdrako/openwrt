@@ -37,15 +37,15 @@ This reverts commit bffcc6882a1bb2be8c9420184966f4c2c822078e.
  }
  
  static unsigned int drbd_al_extents_max(struct drbd_backing_dev *bdev)
-@@ -4291,7 +4290,7 @@ static void device_to_info(struct device
- int drbd_adm_new_minor(struct sk_buff *skb, struct genl_info *info)
+@@ -4403,7 +4403,7 @@
+ int drbd_nl_new_minor_doit(struct sk_buff *skb, struct genl_info *info)
  {
- 	struct drbd_config_context adm_ctx;
+ 	struct drbd_config_context *adm_ctx = info->user_ptr[0];
 -	struct drbd_genlmsghdr *dh = genl_info_userhdr(info);
 +	struct drbd_genlmsghdr *dh = info->userhdr;
  	enum drbd_ret_code retcode;
  
- 	retcode = drbd_adm_prepare(&adm_ctx, skb, info, DRBD_ADM_NEED_RESOURCE);
+ 	if (!adm_ctx->reply_skb)
 --- a/include/net/genetlink.h
 +++ b/include/net/genetlink.h
 @@ -122,6 +122,7 @@ struct genl_family {

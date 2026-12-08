@@ -29,7 +29,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 
 --- a/net/dsa/tag_dsa.c
 +++ b/net/dsa/tag_dsa.c
-@@ -130,13 +130,17 @@ static struct sk_buff *dsa_xmit_ll(struc
+@@ -130,15 +130,19 @@
  				   u8 extra)
  {
  	struct dsa_port *dp = dsa_user_to_port(dev);
@@ -40,7 +40,9 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	enum dsa_cmd cmd;
  	u8 *dsa_header;
  
--	if (skb->offload_fwd_mark) {
+ 	br_dev = dsa_port_bridge_dev_get(dp);
+ 
+-	if (skb->offload_fwd_mark && br_dev) {
 -		unsigned int bridge_num = dsa_port_bridge_num_get(dp);
 +	/* A frame keeps offload_fwd_mark through a redirect to a standalone
 +	 * port, and the port may have left its bridge since the bridge marked

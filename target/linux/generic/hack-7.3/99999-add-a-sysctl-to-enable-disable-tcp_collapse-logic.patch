@@ -91,9 +91,9 @@ Signed-off-by: Alexandre Frade <kernel@xanmod.org>
  
  	/* Do nothing if our queues are empty. */
  	if (!atomic_read(&sk->sk_rmem_alloc))
-@@ -5814,6 +5815,39 @@ static int tcp_prune_queue(struct sock *
- 	if (tcp_can_ingest(sk, in_skb))
- 		return 0;
+@@ -6059,6 +6059,39 @@
+ 	if (tp->rcv_collapse_credit >= (u32)sk->sk_rcvbuf >> 3) {
+ 		tp->rcv_collapse_credit = 0;
  
 +	/* For context and additional information about this patch, see the
 +	 * blog post at
@@ -128,9 +128,9 @@ Signed-off-by: Alexandre Frade <kernel@xanmod.org>
 +		goto do_not_collapse;
 +	}
 +
- 	tcp_collapse_ofo_queue(sk);
- 	if (!skb_queue_empty(&sk->sk_receive_queue))
- 		tcp_collapse(sk, &sk->sk_receive_queue, NULL,
+ 		tcp_collapse_ofo_queue(sk);
+ 		if (!skb_queue_empty(&sk->sk_receive_queue))
+ 			tcp_collapse(sk, &sk->sk_receive_queue, NULL,
 @@ -5832,6 +5866,8 @@ static int tcp_prune_queue(struct sock *
  	if (tcp_can_ingest(sk, in_skb))
  		return 0;

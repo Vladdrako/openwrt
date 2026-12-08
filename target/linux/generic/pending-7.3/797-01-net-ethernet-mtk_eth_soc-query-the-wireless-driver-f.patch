@@ -405,7 +405,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
  	hlist_for_each_entry_safe(entry, n, head, list) {
  		if (found ||
  		    !mtk_flow_entry_match(ppe->eth, entry, &foe, entry_len)) {
-@@ -817,9 +1059,16 @@ void __mtk_ppe_check_skb(struct mtk_ppe
+@@ -844,10 +844,17 @@
  			continue;
  		}
  
@@ -417,6 +417,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
 +
 +		entry->rx_wed_index = rx_wed_index;
 +		entry->rx_wcid = rx_wcid;
+ 		mtk_flow_entry_save_acct(ppe, entry);
  		entry->hash = hash;
  		__mtk_foe_entry_commit(ppe, &entry->data, hash);
 -		found = true;

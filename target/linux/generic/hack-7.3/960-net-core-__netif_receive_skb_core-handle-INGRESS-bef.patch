@@ -5,28 +5,27 @@ Subject: [PATCH] net/core: __netif_receive_skb_core handle INGRESS before taps
 
 Signed-off-by: Chen Minqiang <ptpt52@gmail.com>
 ---
- net/core/dev.c | 34 ++++++++++++++++------------------
- 1 file changed, 16 insertions(+), 18 deletions(-)
+ net/core/dev.c | 35 +++++++++++++++++------------------
+ 1 file changed, 17 insertions(+), 18 deletions(-)
 
 --- a/net/core/dev.c
 +++ b/net/core/dev.c
-@@ -6022,24 +6022,6 @@
- 			goto out;
+@@ -6166,23 +6166,5 @@ another_round:
+ 	if (skb_skip_tc_classify(skb))
  		goto skip_classify;
- 	}
 -
 -	if (pfmemalloc)
 -		goto skip_taps;
 -
 -	list_for_each_entry_rcu(ptype, &dev_net_rcu(skb->dev)->ptype_all,
 -				list) {
--		if (pt_prev)
+-		if (unlikely(pt_prev))
 -			ret = deliver_skb(skb, pt_prev, orig_dev);
 -		pt_prev = ptype;
 -	}
 -
 -	list_for_each_entry_rcu(ptype, &skb->dev->ptype_all, list) {
--		if (pt_prev)
+-		if (unlikely(pt_prev))
 -			ret = deliver_skb(skb, pt_prev, orig_dev);
 -		pt_prev = ptype;
 -	}
@@ -35,7 +34,7 @@ Signed-off-by: Chen Minqiang <ptpt52@gmail.com>
  #ifdef CONFIG_NET_INGRESS
  	if (static_branch_unlikely(&ingress_needed_key)) {
  		bool another = false;
-@@ -5992,6 +5974,22 @@ skip_taps:
+@@ -6199,6 +6181,23 @@ skip_taps:
  			goto out;
  	}
  #endif
@@ -44,16 +43,17 @@ Signed-off-by: Chen Minqiang <ptpt52@gmail.com>
 +
 +	list_for_each_entry_rcu(ptype, &dev_net_rcu(skb->dev)->ptype_all,
 +				list) {
-+		if (pt_prev)
++		if (unlikely(pt_prev))
 +			ret = deliver_skb(skb, pt_prev, orig_dev);
 +		pt_prev = ptype;
 +	}
 +
 +	list_for_each_entry_rcu(ptype, &skb->dev->ptype_all, list) {
-+		if (pt_prev)
++		if (unlikely(pt_prev))
 +			ret = deliver_skb(skb, pt_prev, orig_dev);
 +		pt_prev = ptype;
 +	}
++
 +skip_taps:
  	skb_reset_redirect(skb);
  skip_classify:

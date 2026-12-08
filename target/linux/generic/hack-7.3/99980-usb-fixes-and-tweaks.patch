@@ -177,16 +177,16 @@
  				if (port->slot_id) {
  					/* unlock to execute stop endpoint
  					 * commands */
-@@ -1478,8 +1478,8 @@
+@@ -1451,8 +1451,8 @@
  				}
- 				xhci_set_link_state(xhci, port, USB_SS_PORT_LS_U3);
+ 				xhci_set_link_state(xhci, port, XDEV_U3);
  				spin_unlock_irqrestore(&xhci->lock, flags);
 -				while (retries--) {
 -					usleep_range(4000, 8000);
 +				while (retries++ < 266) {
 +					usleep_range(2000 + retries*20, 8000);
- 					temp = xhci_portsc_readl(port);
- 					if ((temp & PORT_PLS_MASK) == XDEV_U3)
+ 					portsc = xhci_portsc_readl(port);
+ 					if ((portsc & PORT_PLS_MASK) == XDEV_U3)
  						break;
 @@ -1749,7 +1749,7 @@ int xhci_bus_suspend(struct usb_hcd *hcd
  	port_index = max_ports;

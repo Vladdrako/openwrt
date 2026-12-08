@@ -35,12 +35,3 @@ Signed-off-by: Junfeng Yang <didiglobalusa@gmail.com>
  		unsigned int bridge_num = dsa_port_bridge_num_get(dp);
  		struct dsa_switch_tree *dst = dp->ds->dst;
  
-@@ -153,8 +155,6 @@ static struct sk_buff *dsa_xmit_ll(struc
- 		tag_port = dp->index;
- 	}
- 
--	br_dev = dsa_port_bridge_dev_get(dp);
--
- 	/* If frame is already 802.1Q tagged, we can convert it to a DSA
- 	 * tag (avoiding a memmove), but only if the port is standalone
- 	 * (in which case we always send FROM_CPU) or if the port's

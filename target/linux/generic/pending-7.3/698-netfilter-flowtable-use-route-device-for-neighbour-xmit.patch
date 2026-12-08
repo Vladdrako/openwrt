@@ -67,7 +67,7 @@ Signed-off-by: François Guerraz <kubrick@fgv6.net>
 
 --- a/net/netfilter/nf_flow_table_ip.c
 +++ b/net/netfilter/nf_flow_table_ip.c
-@@ -463,11 +463,7 @@ nf_flow_offload_ip_hook(void *priv, stru
+@@ -828,11 +828,7 @@
  	switch (tuplehash->tuple.xmit_type) {
  	case FLOW_OFFLOAD_XMIT_NEIGH:
  		rt = dst_rtable(tuplehash->tuple.dst_cache);
@@ -77,10 +77,10 @@ Signed-off-by: François Guerraz <kubrick@fgv6.net>
 -			return NF_DROP;
 -		}
 +		xmit.outdev = rt->dst.dev;
- 		neigh = ip_neigh_gw4(rt->dst.dev, rt_nexthop(rt, flow->tuplehash[!dir].tuple.src_v4.s_addr));
+ 		neigh = ip_neigh_gw4(rt->dst.dev, rt_nexthop(rt, ip_daddr));
  		if (IS_ERR(neigh)) {
  			flow_offload_teardown(flow);
-@@ -768,11 +764,7 @@ nf_flow_offload_ipv6_hook(void *priv, st
+@@ -1158,11 +1154,7 @@
  	switch (tuplehash->tuple.xmit_type) {
  	case FLOW_OFFLOAD_XMIT_NEIGH:
  		rt = dst_rt6_info(tuplehash->tuple.dst_cache);
@@ -90,6 +90,6 @@ Signed-off-by: François Guerraz <kubrick@fgv6.net>
 -			return NF_DROP;
 -		}
 +		xmit.outdev = rt->dst.dev;
- 		neigh = ip_neigh_gw6(rt->dst.dev, rt6_nexthop(rt, &flow->tuplehash[!dir].tuple.src_v6));
+ 		neigh = ip_neigh_gw6(rt->dst.dev, rt6_nexthop(rt, ip6_daddr));
  		if (IS_ERR(neigh)) {
  			flow_offload_teardown(flow);

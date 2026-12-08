@@ -83,12 +83,12 @@ Signed-off-by: Valentin Berezhnoy <dreyksmail@gmail.com>
  		goto out;
  	}
  
-@@ -805,11 +830,14 @@ void __mtk_ppe_check_skb(struct mtk_ppe
+@@ -805,11 +805,14 @@
  	hlist_for_each_entry_safe(entry, n, head, list) {
  		if (found ||
  		    !mtk_flow_entry_match(ppe->eth, entry, &foe, entry_len)) {
--			if (entry->hash != 0xffff)
-+			if (entry->hash != 0xffff) {
+-			if (entry->hash == hash)
++			if (entry->hash == hash) {
 +				mtk_flow_entry_save_acct(ppe, entry);
  				__mtk_foe_entry_clear(ppe, entry, false);
 +			}
