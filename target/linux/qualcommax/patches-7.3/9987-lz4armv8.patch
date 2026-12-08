@@ -73,7 +73,7 @@ Signed-off-by: backslashxx <118538522+backslashxx@users.noreply.github.com>
 +};
 --- /dev/null
 +++ b/lib/lz4/lz4armv8/lz4accel.h
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,57 @@
 +#include <linux/types.h>
 +#include <asm/simd.h>
 +
@@ -104,13 +104,14 @@ Signed-off-by: backslashxx <118538522+backslashxx@users.noreply.github.com>
 +	uint8_t **dst_ptr, uint8_t *dst_begin, uint8_t *dst_end,
 +	const uint8_t **src_ptr, const uint8_t *src_end, bool dip)
 +{
++	struct user_fpsimd_state fpsimdstate;
 +	int ret;
 +
-+	kernel_neon_begin();
++	kernel_neon_begin(&fpsimdstate);
 +	ret = lz4_decompress_asm_fn[smp_processor_id()](dst_ptr, dst_begin,
 +							dst_end, src_ptr,
 +							src_end, dip);
-+	kernel_neon_end();
++	kernel_neon_end(&fpsimdstate);
 +	return (ssize_t)ret;
 +}
 +
