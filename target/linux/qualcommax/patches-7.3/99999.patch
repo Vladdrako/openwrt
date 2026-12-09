@@ -28,14 +28,14 @@ diff --git a/drivers/clk/qcom/Kconfig b/drivers/clk/qcom/Kconfig
 index ad1acd9b7426b1..2aefa2231b51b0 100644
 --- a/drivers/clk/qcom/Kconfig
 +++ b/drivers/clk/qcom/Kconfig
-@@ -164,6 +164,7 @@ config IPQ_GCC_5332
- 
+@@ -563,6 +563,7 @@
  config IPQ_GCC_6018
  	tristate "IPQ6018 Global Clock Controller"
+ 	depends on ARM64 || COMPILE_TEST
 +	select QCOM_GDSC
+ 	default ARCH_QCOM
  	help
  	  Support for global clock controller on ipq6018 devices.
- 	  Say Y if you want to use peripheral devices such as UART, SPI,
 diff --git a/drivers/clk/qcom/gcc-ipq6018.c b/drivers/clk/qcom/gcc-ipq6018.c
 index cc20a16d8973c4..9d5ee2ac012a16 100644
 --- a/drivers/clk/qcom/gcc-ipq6018.c
@@ -126,10 +126,12 @@ diff --git a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
 index fde33acd46b756..c617e9e671ecf9 100644
 --- a/drivers/firmware/qcom/qcom_scm.c
 +++ b/drivers/firmware/qcom/qcom_scm.c
-@@ -778,6 +778,120 @@
+@@ -1046,6 +1046,120 @@
+ 	return __qcom_scm_pas_shutdown(__scm->dev, pas_id);
+ }
  EXPORT_SYMBOL_GPL(qcom_scm_pas_shutdown);
- 
- /**
++
++ /**
 + * qti_scm_int_radio_powerup - Bring up WCSS AHB userpd
 + *
 + * @peripheral:	peripheral id
@@ -242,11 +244,9 @@ index fde33acd46b756..c617e9e671ecf9 100644
 +	return ret ? : res.result[0];
 +}
 +EXPORT_SYMBOL(qti_scm_pdseg_memcpy_v2);
-+
-+/**
-  * qcom_scm_pas_supported() - Check if the peripheral authentication service is
-  *			      available for the given peripherial
-  * @peripheral:	peripheral id
+ 
+ static bool __qcom_scm_pas_supported(struct device *dev, u32 pas_id)
+ {
 diff --git a/drivers/firmware/qcom/qcom_scm.h b/drivers/firmware/qcom/qcom_scm.h
 index e6e512bd57d1b9..99e3ab2f198672 100644
 --- a/drivers/firmware/qcom/qcom_scm.h
@@ -440,37 +440,6 @@ index 5c092f31fba26c..688f1c9031d9ff 100644
  	{ .compatible = "qcom,ipq8074-q6-mpd", .data = &q6_ipq8074_res_init },
  	{ .compatible = "qcom,ipq5332-q6-mpd", .data = &q6_ipq5332_res_init },
  	{ .compatible = "qcom,ipq9574-q6-mpd", .data = &q6_ipq9574_res_init },
-From a65cc7d71bd496ac1cbbbb073a93f07e974cf41e Mon Sep 17 00:00:00 2001
-From: Robert Marko <robimarko@gmail.com>
-Date: Sat, 3 Jun 2023 22:25:06 +0200
-Subject: [PATCH] arm64: dts: qcom: ipq6018: update remoteproc node
-
-Update the remoteproc node to fit the new mpd driver.
-
-Signed-off-by: Robert Marko <robimarko@gmail.com>
----
- arch/arm64/boot/dts/qcom/ipq6018.dtsi | 19 ++++---------------
- 1 file changed, 4 insertions(+), 15 deletions(-)
-
-diff --git a/arch/arm64/boot/dts/qcom/ipq6018.dtsi b/arch/arm64/boot/dts/qcom/ipq6018.dtsi
-index 804ee40812aa3b..f9df3971befa68 100644
---- a/arch/arm64/boot/dts/qcom/ipq6018.dtsi
-+++ b/arch/arm64/boot/dts/qcom/ipq6018.dtsi
-@@ -886,14 +886,6 @@
- 					  "handover",
- 					  "stop-ack";
- 
--			resets = <&gcc GCC_WCSSAON_RESET>,
--				 <&gcc GCC_WCSS_BCR>,
--				 <&gcc GCC_WCSS_Q6_BCR>;
--
--			reset-names = "wcss_aon_reset",
--				      "wcss_reset",
--				      "wcss_q6_reset";
--
- 			clocks = <&gcc GCC_PRNG_AHB_CLK>,
- 					<&gcc GCC_SYS_NOC_WCSS_AHB_CLK>,
- 					<&gcc GCC_Q6SS_ATBM_CLK>,
 From 75458b68ff8b4f9412bce8b75e40ed955640512f Mon Sep 17 00:00:00 2001
 From: Robert Marko <robimarko@gmail.com>
 Date: Wed, 25 Oct 2023 12:23:23 +0200
@@ -824,9 +793,9 @@ index dd6a14392da6..b3ee9ce25c22 100644
  
  			#phy-cells = <0>;
  
-@@ -704,16 +704,6 @@
- 			pinctrl-0 = <&qpic_pins>;
- 			pinctrl-names = "default";
+@@ -1219,18 +1219,6 @@
+ 				      "axi_s_sticky";
+ 
  			status = "disabled";
 -
 -			pcie@0 {
@@ -834,83 +803,17 @@ index dd6a14392da6..b3ee9ce25c22 100644
 -				reg = <0x0 0x0 0x0 0x0 0x0>;
 -				bus-range = <0x01 0xff>;
 -
+-				phys = <&pcie_phy>;
+-
 -				#address-cells = <3>;
 -				#size-cells = <2>;
 -				ranges;
 -			};
  		};
+ 	};
  
- 		sram@8600000 {
- 
---- a/arch/arm64/boot/dts/qcom/ipq6018-mp5496.dtsi
-+++ b/arch/arm64/boot/dts/qcom/ipq6018-mp5496.dtsi
-@@ -5,22 +5,6 @@
-  */
- 
- #include "ipq6018.dtsi"
--
--&cpu0 {
--	cpu-supply = <&mp5496_s2>;
--};
--
--&cpu1 {
--	cpu-supply = <&mp5496_s2>;
--};
--
--&cpu2 {
--	cpu-supply = <&mp5496_s2>;
--};
--
--&cpu3 {
--	cpu-supply = <&mp5496_s2>;
--};
- 
- &rpm_requests {
- 	regulators {
 --- a/arch/arm64/boot/dts/qcom/ipq6018.dtsi
 +++ b/arch/arm64/boot/dts/qcom/ipq6018.dtsi
-@@ -110,14 +110,14 @@
- 		opp-864000000 {
- 			opp-hz = /bits/ 64 <864000000>;
- 			opp-microvolt = <1>;
--			opp-supported-hw = <0xf>;
-+			opp-supported-hw = <0x7>;
- 			clock-latency-ns = <200000>;
- 		};
- 
- 		opp-1056000000 {
- 			opp-hz = /bits/ 64 <1056000000>;
- 			opp-microvolt = <2>;
--			opp-supported-hw = <0xf>;
-+			opp-supported-hw = <0x7>;
- 			clock-latency-ns = <200000>;
- 		};
- 
-@@ -145,21 +145,21 @@
- 		opp-1512000000 {
- 			opp-hz = /bits/ 64 <1512000000>;
- 			opp-microvolt = <6>;
--			opp-supported-hw = <0x2>;
-+			opp-supported-hw = <0x3>;
- 			clock-latency-ns = <200000>;
- 		};
- 
- 		opp-1608000000 {
- 			opp-hz = /bits/ 64 <1608000000>;
- 			opp-microvolt = <7>;
--			opp-supported-hw = <0x1>;
-+			opp-supported-hw = <0x3>;
- 			clock-latency-ns = <200000>;
- 		};
- 
- 		opp-1800000000 {
- 			opp-hz = /bits/ 64 <1800000000>;
- 			opp-microvolt = <8>;
--			opp-supported-hw = <0x1>;
-+			opp-supported-hw = <0x3>;
- 			clock-latency-ns = <200000>;
- 		};
- 	};
 @@ -427,7 +427,9 @@
  				 <&uniphy1 UNIPHY_CLK_TX>,
  				 <&cmn_pll IPQ6018_BIAS_PLL_CC_CLK>,
