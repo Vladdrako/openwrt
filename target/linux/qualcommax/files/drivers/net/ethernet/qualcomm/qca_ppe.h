@@ -1795,6 +1795,10 @@ struct qca_ppe_priv {
 	DECLARE_BITMAP(xlt_bitmap, PPE_XLT_TBL_NUM);
 	/* The VSI each port is bound to, 0 outside a bridge. */
 	u32 port_vsi[QCA_PPE_MAX_PORTS];
+	/* The VSI a standalone port's untagged frames are classified into
+	 * while it carries a tagged uplink, 0 while it has none.
+	 */
+	u8 port_untag_vsi[QCA_PPE_MAX_PORTS];
 	/* The member mask each VSI was last programmed with, so a bridge flag
 	 * that narrows a flood class can reprogram every VSI it reaches.
 	 */

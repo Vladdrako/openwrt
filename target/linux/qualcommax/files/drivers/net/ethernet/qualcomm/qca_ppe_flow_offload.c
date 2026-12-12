@@ -742,8 +742,9 @@ static void ppe_uplink_s_xlt(struct qca_ppe_priv *priv, int port, u16 vid,
 }
 
 /* The L3 interface an untagged frame of the port resolves: its VSI's for a
- * bridged port, and for a port outside every bridge, which classifies into
- * VSI 0 with the others, an interface of its own.
+ * bridged port, and for a port outside every bridge an interface of its own,
+ * which the port is bound to or, while it carries a tagged uplink, its private
+ * untagged VSI names (ppe_port_l3_if_update()).
  */
 static u32 ppe_port_l3_if(struct qca_ppe_priv *priv, int port)
 {
@@ -823,6 +824,80 @@ void ppe_flow_port_l3_if_mtu(struct qca_ppe_priv *priv, int port, int mtu)
 static int ppe_flow_ingress_l3_if(struct qca_ppe_priv *priv, int iport,
 				  u16 vid);
 
+static unsigned long ppe_port_tagged_uplinks(struct qca_ppe_priv *priv,
+					     int port)
+{
+	unsigned long mask = 0;
+	int i;
+
+	for (i = 0; i < PPE_PPPOE_SESSIONS; i++)
+		if (priv->uplink[i].ref && priv->uplink[i].port == port &&
+		    (priv->uplink[i].vid || priv->uplink[i].svid))
+			mask |= BIT(i);
+
+	return mask;
+}
+
+/**
+ * ppe_port_l3_if_update - resolve a port's untagged frames to its interface
+ * @priv: the switch
+ * @port: the user port
+ *
+ * A bound port interface (L3_VP_PORT_TBL) wins over the interface of the VSI
+ * a VLAN translation rule classifies a frame into, so a bound port would key
+ * every frame of its tagged uplinks on its own interface, where none of their
+ * flows is. Only the PPPoE session entry, which names its interface, is
+ * resolved ahead of it. A standalone port that carries a tagged uplink is
+ * therefore unbound, and its untagged frames are classified into a VSI of
+ * their own whose L3_VSI_TBL entry names the port's interface: they keep
+ * resolving the interface their flows and an untagged PPPoE session are keyed
+ * on, and the tagged ones resolve their uplink's. A port without a tagged
+ * uplink stays bound in VSI 0 and holds no VSI. While the port stays outside
+ * a bridge, each switch-over is ordered so that its untagged frames resolve
+ * the port's interface throughout.
+ *
+ * Return: 0, or -ENOSPC when no VSI is left; the port is then bound, and the
+ * frames of its tagged uplinks resolve its own interface.
+ */
+static int ppe_port_l3_if_update(struct qca_ppe_priv *priv, int port)
+{
+	bool standalone = !priv->port_br_dev[port];
+	bool own = standalone && ppe_port_tagged_uplinks(priv, port);
+	u32 vsi = priv->port_untag_vsi[port];
+	int ret = 0;
+
+	lockdep_assert_held(&priv->vlan_lock);
+
+	if (own && !vsi) {
+		ret = ppe_vsi_alloc(priv);
+		if (ret >= 0) {
+			vsi = ret;
+			ppe_vsi_member_set(priv, vsi,
+					   BIT(port) | BIT(QCA_PPE_CPU_PORT));
+			regmap_write(priv->regmap, PPE_L3_VSI_TBL(vsi),
+				     PPE_L3_VSI_IF_VALID |
+				     FIELD_PREP(PPE_L3_VSI_IF_INDEX,
+						PPE_PORT_L3_IF(port)));
+			ppe_port_vsi_set(priv, port, vsi);
+			priv->port_untag_vsi[port] = vsi;
+			ret = 0;
+		} else {
+			own = false;
+		}
+	}
+
+	ppe_port_l3_if_set(priv, port, standalone && !own);
+
+	if (!own && vsi) {
+		ppe_port_vsi_set(priv, port, priv->port_vsi[port]);
+		regmap_write(priv->regmap, PPE_L3_VSI_TBL(vsi), 0);
+		ppe_vsi_free(priv, vsi);
+		priv->port_untag_vsi[port] = 0;
+	}
+
+	return ret;
+}
+
 static int ppe_uplink_find(struct qca_ppe_priv *priv, int port, u16 vid,
 			   u16 svid)
 {
@@ -848,6 +923,8 @@ static int ppe_uplink_find(struct qca_ppe_priv *priv, int port, u16 vid,
  * The MRU leaves room for the tag and a PPPoE header whether or not either is
  * there. An untagged uplink, which only PPPoE makes, has no VSI of its own.
  */
+static void ppe_uplink_put(struct qca_ppe_priv *priv, int i);
+
 static int ppe_uplink_get(struct qca_ppe_priv *priv, int port, u16 vid,
 			  u16 svid, const u8 *mac, u32 mtu)
 {
@@ -983,6 +1060,14 @@ static int ppe_uplink_get(struct qca_ppe_priv *priv, int port, u16 vid,
 	up->l3_if = l3_if;
 	up->xlt = xlt;
 
+	if (vid || svid) {
+		ret = ppe_port_l3_if_update(priv, port);
+		if (ret) {
+			ppe_uplink_put(priv, i);
+			return ret;
+		}
+	}
+
 	return i;
 
 err_l3_if:
@@ -1052,8 +1137,10 @@ static void ppe_uplink_put(struct qca_ppe_priv *priv, int i)
 	if (ppe_res_put(priv->my_mac, up->mymac))
 		ppe_tbl_clear(priv, PPE_MY_MAC_TBL(up->mymac),
 			      PPE_MY_MAC_WORDS);
-	if (up->vid || up->svid)
+	if (up->vid || up->svid) {
 		ppe_vsi_free(priv, up->vsi);
+		ppe_port_l3_if_update(priv, up->port);
+	}
 }
 
 /* Recognise a PPPoE session on its uplink, so the header is parsed through to
@@ -1423,7 +1510,15 @@ void ppe_flow_port_l3_if_sync(struct qca_ppe_priv *priv, int port)
 	lockdep_assert_held(&priv->flow_lock);
 	lockdep_assert_held(&priv->vlan_lock);
 
-	ppe_port_l3_if_set(priv, port, !priv->port_br_dev[port]);
+	/* Joining with a private untagged VSI frees it; leaving with a tagged
+	 * uplink takes one. When none is left the port is bound, where the
+	 * frames of its tagged uplinks would resolve its own interface: their
+	 * flows are dropped, and ppe_uplink_get() refuses them until a VSI is
+	 * free.
+	 */
+	if (ppe_port_l3_if_update(priv, port))
+		ppe_flow_drop_uplinks(priv,
+				      ppe_port_tagged_uplinks(priv, port));
 
 	if (priv->port_br_dev[port])
 		list_for_each_entry_safe(entry, tmp, &priv->flow_list, list)

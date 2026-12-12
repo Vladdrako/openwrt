@@ -28,7 +28,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 
 --- a/drivers/pmdomain/qcom/cpr4.c
 +++ b/drivers/pmdomain/qcom/cpr4.c
-@@ -1426,7 +1426,7 @@ static int cpr4_adjust_quot(int ring_osc
+@@ -1412,7 +1412,7 @@ static int cpr4_adjust_quot(int ring_osc
  static int cpr_quot_low(struct device *dev, const struct cpr_fuse *cpr_fuse,
  			const struct fuse_corner_data *fdata,
  			struct fuse_corner *fuse,
@@ -37,7 +37,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  {
  	u32 quot_diff;
  	int ret;
-@@ -1443,7 +1443,7 @@ static int cpr_quot_low(struct device *d
+@@ -1429,7 +1429,7 @@ static int cpr_quot_low(struct device *d
  
  	quot_diff *= fdata->quot_offset_scale;
  	quot_diff += fdata->quot_offset_adjust;
@@ -46,7 +46,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	return 0;
  }
-@@ -1502,11 +1502,18 @@ static int cpr_fuse_corner_init(struct c
+@@ -1499,11 +1499,18 @@ static int cpr_fuse_corner_init(struct c
  		/*
  		 * The low end of the quotient interpolation: on the ring
  		 * oscillator of the fuse corner below, its quotient; on

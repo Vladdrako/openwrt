@@ -1252,16 +1252,24 @@ static void qca_ppe_port_bridge_leave(struct dsa_switch *ds, int port,
 	ppe_flow_drop_vp(priv, -1, bridge.dev);
 	priv->port_vsi[port] = 0;
 	priv->port_br_dev[port] = NULL;
-	ppe_port_vsi_set(priv, port, 0);
+	/* Bound, or in a private untagged VSI, before it leaves the bridge's
+	 * VSI, so its untagged frames never resolve VSI 0's interface, which
+	 * is not programmed.
+	 */
 	ppe_flow_port_l3_if_sync(priv, port);
+	if (!priv->port_untag_vsi[port])
+		ppe_port_vsi_set(priv, port, 0);
 	bridge_vsi_members_update(priv, bvsi);
 	bridge_vsi_put(priv, bvsi);
 }
 
 /* The entry is keyed on the VSI the frame will carry: a vid naming one of the
  * bridge's VLANs gives that VLAN's VSI, and the vid 0 a VLAN-unaware bridge
- * notifies with gives the bridge's own. A standalone port classifies into
- * VSI 0 whatever its tag. The addresses DSA hands down for standalone ports
+ * notifies with gives the bridge's own. A standalone port's entries go to
+ * VSI 0, where it classifies whatever its tag; while it carries a tagged
+ * uplink, its untagged frames are classified into a VSI of their own whose
+ * only other member is the CPU port, which they reach by flooding. The
+ * addresses DSA hands down for standalone ports
  * all lead to the CPU port, and VSI 0 floods unknown unicast to the CPU port
  * alone, so two ports with one address can share, or lose, their entry there
  * without a frame going anywhere else.
