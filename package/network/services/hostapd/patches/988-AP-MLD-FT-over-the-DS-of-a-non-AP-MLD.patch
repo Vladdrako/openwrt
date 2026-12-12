@@ -1297,7 +1297,7 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
  #endif /* WPA_AUTH_GLUE_H */
 --- a/src/ap/wpa_auth.h
 +++ b/src/ap/wpa_auth.h
-@@ -427,6 +427,12 @@ struct wpa_auth_callbacks {
+@@ -427,6 +427,12 @@
  				   const u8 *eapol, size_t eapol_len);
  #ifdef CONFIG_IEEE80211R_AP
  	struct wpa_state_machine * (*add_sta)(void *ctx, const u8 *sta_addr);
@@ -1307,9 +1307,9 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
 +	void (*ft_ds_resp_mld)(void *ctx, const u8 *mld_addr, u16 status);
 +	bool (*ft_keys_at_reassoc)(void *ctx, const u8 *sta_addr);
 +#endif /* CONFIG_IEEE80211BE */
+ 	/* Nonzero defers PTK installation until the post-association retry. */
  	int (*add_sta_ft)(void *ctx, const u8 *sta_addr);
  	int (*set_vlan)(void *ctx, const u8 *sta_addr,
- 			struct vlan_description *vlan);
 @@ -499,6 +505,8 @@ int wpa_auth_uses_ocv(struct wpa_state_m
  struct wpa_state_machine *
  wpa_auth_sta_init(struct wpa_authenticator *wpa_auth, const u8 *addr,

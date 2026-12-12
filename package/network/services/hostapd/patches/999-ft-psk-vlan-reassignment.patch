@@ -1,13 +1,13 @@
 --- a/src/ap/ieee802_11.c
 +++ b/src/ap/ieee802_11.c
-@@ -38,6 +38,7 @@
+@@ -41,6 +41,7 @@
  #include "sta_info.h"
  #include "ieee802_1x.h"
  #include "wpa_auth.h"
 +#include "wpa_auth_i.h"
+ #include "wpa_auth_glue.h"
  #include "pmksa_cache_auth.h"
  #include "wmm.h"
- #include "ap_list.h"
 @@ -440,6 +441,31 @@ static int send_auth_reply(struct hostap
 
 
