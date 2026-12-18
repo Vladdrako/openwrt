@@ -21,24 +21,32 @@ TL-WPA7510 v2): a station left while downloading with the BE ring
 full, the device had fetched all 64 entries and sent no TX status for
 them, and the BE queue stayed stopped for 6 minutes, until a restart.
 
-Where the two indexes meet in a queue that is not empty, look at its
-done entry: it waits for a TX status if it is DMA done. With a test
-patch that lets the BE ring fill up and drops the TX statuses that
-come while a queue is full, the BE queue stopped in each of 5
-one-minute runs without this, 23 times in all, and with this and the
-next patch in none of 4. It costs one test of the done entry's flags
-where the indexes meet.
+Where the two indexes meet in a queue that is not empty, count it as
+waiting for TX statuses on rt2800mmio, where all its entries then do. On
+rt2800usb, where the DMA done index moves when the URB completes, look
+at the done entry: the queue waits for statuses if that entry is DMA
+done. rt2800mmio does not look at the entry: rt2x00lib_clear_entry()
+clears its flags before it moves the done index, and a TX status timer
+that ran in between would find nothing waiting in a full queue.
+
+With a test patch that lets the BE ring fill up and drops the TX
+statuses that come while a queue is full, the BE queue stopped in each
+of 5 one-minute runs without this on an earlier version of this series,
+23 times in all. With this and the next patch it stopped in none of 4,
+in which the TX status timeout completed 1088-2403 entries per run. It
+costs a test of the device type, or on rt2800usb of the done entry's
+flags, where the indexes meet.
 
 Fixes: e5ceab9df437 ("rt2800mmio: use timer and work for handling tx statuses timeouts")
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Marco Martins <marcomartins86@gmail.com>
 ---
- drivers/net/wireless/ralink/rt2x00/rt2800lib.c | 13 +++++++++++--
- 1 file changed, 11 insertions(+), 2 deletions(-)
+ drivers/net/wireless/ralink/rt2x00/rt2800lib.c | 15 +++++++++++++--
+ 1 file changed, 13 insertions(+), 2 deletions(-)
 
 --- a/drivers/net/wireless/ralink/rt2x00/rt2800lib.c
 +++ b/drivers/net/wireless/ralink/rt2x00/rt2800lib.c
-@@ -1254,10 +1254,19 @@ EXPORT_SYMBOL_GPL(rt2800_txstatus_timeou
+@@ -1210,10 +1210,21 @@ EXPORT_SYMBOL_GPL(rt2800_txstatus_timeou
  bool rt2800_txstatus_pending(struct rt2x00_dev *rt2x00dev)
  {
  	struct data_queue *queue;
@@ -53,10 +61,12 @@ Signed-off-by: Marco Martins <marcomartins86@gmail.com>
 +
 +		/*
 +		 * A full queue has its DMA done index on its done index, as an
-+		 * empty one: its done entry tells whether it waits for a status.
++		 * empty one. On MMIO devices all its entries then wait for a
++		 * status, on USB devices only if its done entry is DMA done.
 +		 */
 +		if (!rt2x00queue_empty(queue) &&
-+		    test_bit(ENTRY_DATA_STATUS_PENDING, &entry->flags))
++		    (!rt2x00_is_usb(rt2x00dev) ||
++		     test_bit(ENTRY_DATA_STATUS_PENDING, &entry->flags)))
  			return true;
  	}
  	return false;
