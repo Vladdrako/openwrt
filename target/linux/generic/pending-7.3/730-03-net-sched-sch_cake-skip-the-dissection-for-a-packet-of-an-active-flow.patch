@@ -1,8 +1,8 @@
-From 4e5e1f1b3129ab7dc4c0a90672f57a02576311c1 Mon Sep 17 00:00:00 2001
+From 70bdbf8329558c152ad52fcd818909c780747236 Mon Sep 17 00:00:00 2001
 From: Julius Bairaktaris <julius@bairaktaris.de>
 Date: Sun, 22 Nov 2026 16:12:39 +0100
-Subject: [PATCH] net/sched: sch_cake: skip the dissection for
- a packet of an active flow
+Subject: [PATCH] net/sched: sch_cake: skip the dissection for a packet of an
+ active flow
 
 When the flow mode hashes flows and the skb carries an L4 hash,
 cake_hash() takes skb->hash as the flow hash. In the dual-srchost,
@@ -29,11 +29,14 @@ compares. With nat and no host hashing, a packet without a conntrack
 tuple now skips the dissection with no queue check, which picks the
 queue the full path picked.
 
-In a perf profile of a shaped download on a Xiaomi AX3600 (IPQ8074,
-OpenWrt's 6.18 kernel) before this change, the dissection and the two
-host hashes took 736 of 11380 cycles per received packet (one profile).
+In nat mode most IPv4 packets of a NAT router have a conntrack tuple, so
+they save nothing; IPv6 packets and the modes without nat do. Under QEMU,
+with eight TCP flows from local sockets forwarded through CAKE in
+dual-dsthost mode at 300 Mbit/s, cake_hash() took 261-369 ns per call
+against 1020-1342 ns before (ftrace function profiler, four runs each).
 
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+
 ---
 --- a/net/sched/sch_cake.c
 +++ b/net/sched/sch_cake.c

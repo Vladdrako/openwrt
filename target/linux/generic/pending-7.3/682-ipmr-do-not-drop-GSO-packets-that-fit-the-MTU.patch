@@ -17,7 +17,6 @@ and 0% with this change.
 
 Fixes: 9fd1ff5d2ac7 ("udp: Support UDP fraglist GRO/GSO.")
 Link: https://lore.kernel.org/netdev/20261010131842.2157365-1-julius@bairaktaris.de/
-Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
  net/ipv4/ipmr.c | 5 ++++-
