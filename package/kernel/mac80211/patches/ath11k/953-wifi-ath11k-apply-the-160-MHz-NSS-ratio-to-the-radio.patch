@@ -17,7 +17,6 @@ the firmware reports one.
 Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
 
 Link: https://lore.kernel.org/all/20261011123631.1664734-1-julius@bairaktaris.de/
-Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
  drivers/net/wireless/ath/ath11k/mac.c |   24 +++++++++++++++++-------

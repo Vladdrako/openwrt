@@ -2891,7 +2891,12 @@ static void nss_wifili_start_locked(struct nss_core *core, struct seq_file *s,
 	/* Against a halt freeing the memory this hands over. */
 	guard(mutex)(&core->lock);
 
-	if (!core->running)
+	/* Nor on a core that is being stopped: the stop clears up before it
+	 * resets the started instances under nss_wifili_lock, so an instance
+	 * started after that reset would stay on the core the halt frees,
+	 * with its radio never told to stop.
+	 */
+	if (!core->running || !READ_ONCE(core->up))
 		return;
 
 	for (i = 0; i < ARRAY_SIZE(nss_wifili_socs); i++) {
