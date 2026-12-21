@@ -31,9 +31,9 @@ same holds once something else has changed the fw4 table.
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
  root/etc/hotplug.d/iface/20-firewall |  2 +
- tests/08_scripts/02_hotplug          | 70 ++++++++++++++++++++++++++++
+ tests/08_scripts/02_hotplug          | 74 ++++++++++++++++++++++++++++
  tests/lib/fw4-shell                  | 11 +++++
- 3 files changed, 83 insertions(+)
+ 3 files changed, 87 insertions(+)
  create mode 100644 tests/08_scripts/02_hotplug
 
 diff --git a/root/etc/hotplug.d/iface/20-firewall b/root/etc/hotplug.d/iface/20-firewall
@@ -50,10 +50,10 @@ index d0f030b..88348a4 100644
  fw4 -q reload
 diff --git a/tests/08_scripts/02_hotplug b/tests/08_scripts/02_hotplug
 new file mode 100644
-index 0000000..39d03fb
+index 0000000..e87b190
 --- /dev/null
 +++ b/tests/08_scripts/02_hotplug
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,74 @@
 +Testing that the interface hotplug script reloads the firewall only if
 +"fw4 refresh" does not vouch for the loaded ruleset, and that it reloads
 +whenever the refresh cannot tell.
@@ -112,11 +112,15 @@ index 0000000..39d03fb
 +utpl ACTION=refresh
 +nft loads <>
 +table gone:
++utpl ACTION=refresh
++nft loads <>
 +logger -t firewall Reloading firewall due to ifup of wan (eth1)
 +utpl ACTION=start
 +nft loads <>
 +utpl ACTION=includes
 +after nft refused a ruleset:
++utpl ACTION=refresh
++nft loads <>
 +logger -t firewall Reloading firewall due to ifupdate of wan (eth1)
 +utpl ACTION=start
 +nft loads <>

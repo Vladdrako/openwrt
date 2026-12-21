@@ -11,15 +11,16 @@ reload.
 
 Run "fw4 refresh" on that event, which adds the interface to the
 flowtable in place. It never reloads: when the refresh cannot vouch for
-the loaded ruleset, such as with an include in it, the ruleset stays as
-it is until the next reload, as it does today.
+the loaded ruleset, such as with an include in it, it still updates the
+devices of the flowtable, and the rest of the ruleset stays as it is
+until the next reload, as it does today.
 
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
  root/etc/init.d/firewall             |  1 +
- tests/08_scripts/03_wireless_trigger | 50 ++++++++++++++++++++++++++++
+ tests/08_scripts/03_wireless_trigger | 57 ++++++++++++++++++++++++++++
  tests/lib/fw4-shell                  | 11 ++++++
- 3 files changed, 62 insertions(+)
+ 3 files changed, 69 insertions(+)
  create mode 100644 tests/08_scripts/03_wireless_trigger
 
 diff --git a/root/etc/init.d/firewall b/root/etc/init.d/firewall
@@ -36,13 +37,14 @@ index 9250643..abe0f5c 100755
  restart() {
 diff --git a/tests/08_scripts/03_wireless_trigger b/tests/08_scripts/03_wireless_trigger
 new file mode 100644
-index 0000000..cac5c2d
+index 0000000..2cfb2a3
 --- /dev/null
 +++ b/tests/08_scripts/03_wireless_trigger
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,57 @@
 +Testing the command that the init script registers for the end of a
 +wireless configuration round: it refreshes, and never reloads, so a
-+ruleset the refresh cannot vouch for stays as it is until the next reload.
++ruleset the refresh cannot vouch for stays as it is until the next reload,
++while the devices of the flowtable are brought up to date.
 +
 +-- Testcase --
 +{%
@@ -73,6 +75,9 @@ index 0000000..cac5c2d
 +
 +answer refresh 1
 +round "another ruleset to load"
++
++answer refresh 1 'add flowtable inet fw4 ft { devices = { "phy1-ap0" }; counter; }'
++round "new wireless interface, reload not ruled out"
 +-- End --
 +
 +-- Expect stdout --
@@ -89,6 +94,9 @@ index 0000000..cac5c2d
 +another ruleset to load:
 +utpl ACTION=refresh
 +nft loads <>
++new wireless interface, reload not ruled out:
++utpl ACTION=refresh
++nft loads <add flowtable inet fw4 ft { devices = { "phy1-ap0" }; counter; }>
 +-- End --
 diff --git a/tests/lib/fw4-shell b/tests/lib/fw4-shell
 index fa840ad..3675e55 100755
