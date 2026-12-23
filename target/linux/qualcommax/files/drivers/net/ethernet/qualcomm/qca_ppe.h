@@ -683,8 +683,8 @@
 
 #define PPE_L3_VP_PORT_TBL(port)	(PPE_L3_BASE + 0x1000 + (port) * 0x10)
 /* A port's own L3 interface, in the first word, taken ahead of the one the
- * port's VSI names (L3_VSI_TBL). On IPQ807x a frame a VLAN translation rule
- * puts in another VSI routes on that VSI's interface even while this is bound.
+ * VSI names (L3_VSI_TBL), also for a frame a VLAN translation rule puts in
+ * another VSI; only a PPPoE session entry resolves ahead of it.
  */
 #define   PPE_L3_VP_L3_IF_VALID		BIT(0)
 #define   PPE_L3_VP_L3_IF		GENMASK(8, 1)
@@ -2095,13 +2095,13 @@ enum ppe_vp_shape ppe_flow_vp_shape(struct qca_ppe_priv *priv,
 				    struct sk_buff *skb,
 				    struct metadata_dst *md);
 void ppe_flow_purge_vsi(struct qca_ppe_priv *priv, u32 vsi);
-void ppe_flow_drop_vp(struct qca_ppe_priv *priv, int vp,
-		      const struct net_device *br);
-void ppe_flow_drop_fw(struct qca_ppe_priv *priv);
 void ppe_flow_port_l3_if_sync(struct qca_ppe_priv *priv, int port);
 void ppe_flow_port_untagged_sync(struct qca_ppe_priv *priv, int port);
 void ppe_flow_port_l3_if_init(struct qca_ppe_priv *priv, int port);
 void ppe_flow_port_l3_if_mtu(struct qca_ppe_priv *priv, int port, int mtu);
+void ppe_flow_drop_vp(struct qca_ppe_priv *priv, int vp,
+		      const struct net_device *br);
+void ppe_flow_drop_fw(struct qca_ppe_priv *priv);
 void ppe_flow_offload_exit(struct qca_ppe_priv *priv);
 
 struct qca_ppe_bridge_vsi *bridge_vsi_find(struct qca_ppe_priv *priv,

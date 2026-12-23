@@ -2023,6 +2023,46 @@ static void ppe_flow_shaper_track(struct qca_ppe_priv *priv,
 	ppe_flow_ndev_refresh(priv);
 }
 
+/* The device outside the switch whose size bounds the one a flow leaves at, or
+ * 0: the one it is handed to, or for an upload the uplink that device hands it
+ * on to. A flow whose headers the PPE pushes leaves at its port's size alone.
+ */
+static int ppe_flow_size_ifindex(struct qca_ppe_priv *priv,
+				 const struct ppe_flow_entry *entry)
+{
+	int up = READ_ONCE(priv->uplink_dev);
+
+	if (!entry->xdev || (entry->xdev & PPE_XDEV_PUSH))
+		return 0;
+	if ((entry->xdev & PPE_XDEV_UL) && up)
+		return up;
+
+	return entry->xdev & PPE_XDEV_IFINDEX;
+}
+
+/* The flows whose egress size was taken from @dev's mtu, by
+ * ppe_flow_egress_path(): those leaving by @port, the switch port @dev is (or
+ * -1), whether straight out of it or through a shaper that sends them on to
+ * it (xport), and those handed to @dev or sent on to it as the uplink.
+ */
+static void ppe_flow_drop_mtu(struct qca_ppe_priv *priv,
+			      struct net_device *dev, int port)
+{
+	struct ppe_flow_entry *entry, *tmp;
+	int ifindex = 0;
+
+	lockdep_assert_held(&priv->flow_lock);
+
+	if (net_eq(dev_net(dev), &init_net))
+		ifindex = dev->ifindex;
+
+	list_for_each_entry_safe(entry, tmp, &priv->flow_list, list)
+		if ((port >= 0 &&
+		     (entry->oport == port || entry->xport == port + 1)) ||
+		    (ifindex && ppe_flow_size_ifindex(priv, entry) == ifindex))
+			ppe_flow_drop(priv, entry);
+}
+
 /* Drop the flows that enter or leave by the tag_8021q switch port @ifindex;
  * the flowtable reinstalls those still live from what the port is now.
  */
@@ -2147,7 +2187,8 @@ static void ppe_sw_port_event(struct qca_ppe_priv *priv, struct net_device *dev,
 
 /* Each half of the size check follows the device that owns it: the routing
  * domain's MRU follows the device that routes for the port, and the egress size
- * a flow was built with follows the port itself.
+ * a flow was built with follows the port itself and the device outside the
+ * switch it is handed to (ppe_flow_drop_mtu()).
  *
  * Neither can be taken from DSA's port_change_mtu. That runs before the bridge
  * recomputes its own MTU, so a bridged port reads the previous one there, and
@@ -2166,9 +2207,8 @@ static int ppe_flow_netdev_event(struct notifier_block *nb, unsigned long event,
 	struct qca_ppe_priv *priv = container_of(nb, struct qca_ppe_priv,
 						 netdev_nb);
 	struct net_device *dev = netdev_notifier_info_to_dev(ptr);
-	struct ppe_flow_entry *entry, *tmp;
 	struct dsa_port *dp;
-	int i;
+	int i, port;
 
 	if (event == NETDEV_REGISTER || event == NETDEV_UNREGISTER ||
 	    event == NETDEV_UP || event == NETDEV_DOWN ||
@@ -2215,18 +2255,14 @@ static int ppe_flow_netdev_event(struct notifier_block *nb, unsigned long event,
 		dp = dsa_port_from_netdev(vlan_dev_real_dev(dev));
 	else
 		dp = dsa_port_from_netdev(dev);
-	if (!IS_ERR(dp) && dp->ds == &priv->ds) {
-		if (event == NETDEV_CHANGEADDR) {
-			ppe_flow_drop_port(priv, dp->index);
-		} else {
-			list_for_each_entry_safe(entry, tmp, &priv->flow_list,
-						 list)
-				if (entry->oport == dp->index)
-					ppe_flow_drop(priv, entry);
-
-			if (!priv->port_br_dev[dp->index])
-				ppe_flow_l3_mtu_set(priv, dp->index, dev->mtu);
-		}
+	port = !IS_ERR(dp) && dp->ds == &priv->ds ? dp->index : -1;
+	if (event == NETDEV_CHANGEADDR) {
+		if (port >= 0)
+			ppe_flow_drop_port(priv, port);
+	} else {
+		ppe_flow_drop_mtu(priv, dev, port);
+		if (port >= 0 && !priv->port_br_dev[port])
+			ppe_flow_l3_mtu_set(priv, port, dev->mtu);
 	}
 
 	for (i = 0; i < QCA_PPE_MAX_PORTS; i++) {
@@ -3047,9 +3083,14 @@ static netdev_features_t ppe_shaper_features_check(struct sk_buff *skb,
 		features &= ~NETIF_F_GSO_MASK;
 
 	features = vlan_features_check(skb, features);
-	if (ppe_shaper_port_get(sh->priv, skb) < 0 &&
-	    ppe_vp_shaper_port(sh->priv, skb) < 0)
-		return features;
+	if (ppe_shaper_port_get(sh->priv, skb) < 0) {
+		/* Only a frame for a switch port is sent as a frame list
+		 * whole; any other leaves the shaper as before, cut.
+		 */
+		features &= ~NETIF_F_GSO_FRAGLIST;
+		if (ppe_vp_shaper_port(sh->priv, skb) < 0)
+			return features;
+	}
 
 	features = netdev_intersect_features(features, conduit->features);
 	if (conduit->netdev_ops->ndo_features_check)
@@ -3183,10 +3224,13 @@ static void ppe_shaper_setup(struct net_device *dev)
 	ether_setup(dev);
 	dev->tx_queue_len = 32;
 	dev->features |= PPE_SHAPER_FEATURES;
+	/* for a switch port's frame only (ppe_shaper_features_check()) */
+	dev->features |= NETIF_F_GSO_FRAGLIST;
 	dev->hw_features |= dev->features;
 	dev->hw_enc_features |= dev->features;
 	dev->vlan_features |= PPE_SHAPER_FEATURES & ~(NETIF_F_HW_VLAN_CTAG_TX |
 						      NETIF_F_HW_VLAN_STAG_TX);
+	dev->vlan_features |= NETIF_F_GSO_FRAGLIST;
 	dev->flags |= IFF_NOARP;
 	dev->flags &= ~IFF_MULTICAST;
 	dev->priv_flags &= ~IFF_TX_SKB_SHARING;
@@ -3368,7 +3412,10 @@ static enum ppe_flow_frame ppe_flow_frame_of(const struct ppe_flow_entry *entry,
  * PPE built whole for the driver's own upload shaper device takes it with the
  * limits of that device, which cuts it into its frames
  * (ppe_shaper_features_check()) and gives each its own PPPoE length; any
- * other upload flow is not merged: the uplink is shaped per frame.
+ * other upload flow is not merged: the uplink is shaped per frame. A
+ * download for a switch port behind the driver's own shaper device is merged
+ * into a frame list (@gso's flist), which the shaper's qdisc cuts back into
+ * the frames received, and which the conduit sends whole as one TSO frame.
  *
  * Called from the EDMA NAPI poll.
  *
@@ -3394,6 +3441,7 @@ bool ppe_flow_gso(struct dsa_switch *ds, const struct sk_buff *skb, u32 flow,
 	if (!dev || !netif_running(dev))
 		return false;
 
+	gso->flist = false;
 	if ((xdev & (PPE_XDEV_UL | PPE_XDEV_PUSH | PPE_XDEV_VPQ)) ==
 	    (PPE_XDEV_UL | PPE_XDEV_PUSH)) {
 		if (!ppe_shaper_is(dev))
@@ -3434,6 +3482,12 @@ bool ppe_flow_gso(struct dsa_switch *ds, const struct sk_buff *skb, u32 flow,
 			gso->features &= shaper->features;
 			gso->max_segs = min(gso->max_segs, shaper->gso_max_segs);
 			gso->max_size = min(gso->max_size, shaper->gso_max_size);
+			/* The shaper's qdisc may cut the frame; whole, it goes
+			 * into the conduit's ring, which sends a frame list as
+			 * one TSO frame.
+			 */
+			gso->flist = entry->xport && ppe_shaper_is(shaper) &&
+				     (gso->features & NETIF_F_GSO_FRAGLIST);
 		}
 	}
 
@@ -3799,7 +3853,7 @@ static int ppe_flow_egress_path(struct qca_ppe_priv *priv,
 {
 	u32 words[PPE_NEXTHOP_WORDS] = {};
 	struct dsa_port *odp;
-	int eg_l3_if, ret;
+	int eg_l3_if, ifindex, ret;
 	u32 eg_mtu;
 	u64 mac;
 
@@ -3835,15 +3889,9 @@ static int ppe_flow_egress_path(struct qca_ppe_priv *priv,
 	 * that of the conduit standing for the port. A larger frame then takes
 	 * the host's path, which fragments it or answers with ICMP.
 	 */
-	if (entry->xdev && !(entry->xdev & PPE_XDEV_PUSH)) {
-		int ifindex = entry->xdev & PPE_XDEV_IFINDEX;
+	ifindex = ppe_flow_size_ifindex(priv, entry);
+	if (ifindex) {
 		struct net_device *ul;
-
-		/* An upload shaper on an ifb hands the frame on to the uplink,
-		 * whose size is the one that counts.
-		 */
-		if ((entry->xdev & PPE_XDEV_UL) && READ_ONCE(priv->uplink_dev))
-			ifindex = READ_ONCE(priv->uplink_dev);
 
 		rcu_read_lock();
 		ul = dev_get_by_index_rcu(&init_net, ifindex);
