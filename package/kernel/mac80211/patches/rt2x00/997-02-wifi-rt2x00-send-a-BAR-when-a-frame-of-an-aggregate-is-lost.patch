@@ -1,0 +1,36 @@
+From 4892bd6eccc120a9ae8e9312cf50b6fb00d8e430 Mon Sep 17 00:00:00 2001
+From: "Josef H.B. Schneider" <git@netpage.dk>
+Date: Fri, 25 Dec 2026 04:51:09 +0100
+Subject: [PATCH 2/6] wifi: rt2x00: send a BAR when a frame of an aggregate is
+ lost
+
+When the hardware gives up on a frame of a block ack session, the receiver
+does not know about it. It keeps all later frames in its reorder buffer
+until the missing one arrives or a timeout of 100 ms or more expires.
+
+mac80211 sends a BAR to move the window of the receiver, but only if the
+driver sets IEEE80211_TX_STAT_AMPDU_NO_BACK for the lost frame. rt2x00
+never did that. Set it.
+
+Assisted-by: LLM
+Signed-off-by: Josef H.B. Schneider <git@netpage.dk>
+---
+ drivers/net/wireless/ralink/rt2x00/rt2x00dev.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+--- a/drivers/net/wireless/ralink/rt2x00/rt2x00dev.c
++++ b/drivers/net/wireless/ralink/rt2x00/rt2x00dev.c
+@@ -371,6 +371,13 @@ static void rt2x00lib_fill_tx_status(str
+ 				  IEEE80211_TX_CTL_AMPDU;
+ 		tx_info->status.ampdu_len = 1;
+ 		tx_info->status.ampdu_ack_len = success ? 1 : 0;
++
++		/*
++		 * The receiver keeps all later frames back until it gets the
++		 * missing one. Let mac80211 send a BAR, so that it goes on.
++		 */
++		if (!success && !(tx_info->flags & IEEE80211_TX_CTL_NO_ACK))
++			tx_info->flags |= IEEE80211_TX_STAT_AMPDU_NO_BACK;
+ 	}
+ 
+ 	if (rate_flags & IEEE80211_TX_RC_USE_RTS_CTS) {
