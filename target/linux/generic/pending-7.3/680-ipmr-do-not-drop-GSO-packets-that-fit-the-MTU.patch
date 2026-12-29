@@ -29,7 +29,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 
 --- a/net/ipv4/ipmr.c
 +++ b/net/ipv4/ipmr.c
-@@ -1931,6 +1931,7 @@ static int ipmr_prepare_xmit(struct net
+@@ -1936,6 +1936,7 @@ static int ipmr_prepare_xmit(struct net
  	struct rtable *rt;
  	struct flowi4 fl4;
  	int    encap = 0;
@@ -37,7 +37,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	vif_dev = vif_dev_read(vif);
  	if (!vif_dev)
-@@ -1963,7 +1964,10 @@ static int ipmr_prepare_xmit(struct net
+@@ -1968,7 +1969,10 @@ static int ipmr_prepare_xmit(struct net
  			return -1;
  	}
  

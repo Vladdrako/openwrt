@@ -45,7 +45,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	}
  
  	pppox_unbind_sock(sk);
-@@ -672,6 +672,7 @@ static int pppoe_connect(struct socket *
+@@ -674,6 +674,7 @@ static int pppoe_connect(struct socket *
  		po->chan.ops = &pppoe_chan_ops;
  		po->chan.direct_xmit = true;
  		po->chan.xmit_offload = true;
@@ -53,7 +53,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  		error = ppp_register_net_channel(dev_net(dev), &po->chan);
  		if (error) {
-@@ -847,7 +848,7 @@ static int pppoe_xmit(struct ppp_channel
+@@ -849,7 +850,7 @@ static int pppoe_xmit(struct ppp_channel
  {
  	struct sock *sk = chan->private;
  	struct pppox_sock *po = pppox_sk(sk);
