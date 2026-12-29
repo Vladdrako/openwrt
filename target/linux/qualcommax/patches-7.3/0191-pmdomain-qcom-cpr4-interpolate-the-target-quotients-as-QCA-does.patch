@@ -42,7 +42,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 
 --- a/drivers/pmdomain/qcom/cpr4.c
 +++ b/drivers/pmdomain/qcom/cpr4.c
-@@ -82,6 +82,13 @@ struct fuse_corner {
+@@ -81,6 +81,13 @@ struct fuse_corner {
  	/* the same with the cold adjustment */
  	int ol_cold_uV;
  	int quot;
@@ -56,7 +56,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	u64 max_freq;
  	u8 ring_osc_idx;
  };
-@@ -592,43 +599,25 @@ out_ref:
+@@ -591,43 +598,25 @@ out_ref:
  	return rate;
  }
  
@@ -117,10 +117,10 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  }
  
  static int cpr_interpolate(const struct corner *corner, int step_volt)
-@@ -1434,6 +1423,31 @@ static int cpr4_adjust_quot(int ring_osc
-  *
-  * Return: Zero for success, negative number on error
-  */
+@@ -1420,6 +1409,31 @@ static int cpr4_adjust_quot(int ring_osc
+ 	return (int)div_s64(temp, 1000000);
+ }
+ 
 +static int cpr_quot_low(struct device *dev, const struct cpr_fuse *cpr_fuse,
 +			const struct fuse_corner_data *fdata,
 +			struct fuse_corner *fuse,
@@ -146,10 +146,10 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 +	return 0;
 +}
 +
- static int cpr_fuse_corner_init(struct cpr_thread *thread)
- {
- 	struct cpr_drv *drv = thread->drv;
-@@ -1466,11 +1480,39 @@ static int cpr_fuse_corner_init(struct c
+ /**
+  * cpr_fuse_corner_init() - Calculate fuse corner table
+  * @thread: Structure holding CPR thread-specific parameters
+@@ -1463,11 +1477,39 @@ static int cpr_fuse_corner_init(struct c
  			return ret;
  
  		/*
@@ -189,7 +189,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		/* Re-check if corner voltage range is supported by regulator */
  		ret = cpr_check_vreg_constraints(drv->dev, drv->vreg, fuse);
  		if (ret)
-@@ -1520,10 +1562,8 @@ static int cpr4_corner_init(struct cpr_t
+@@ -1517,10 +1559,8 @@ static int cpr4_corner_init(struct cpr_t
  	struct cpr_drv *drv = thread->drv;
  	const struct cpr_desc *desc = drv->desc;
  	const struct cpr_thread_desc *tdesc = thread->desc;
@@ -201,7 +201,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	const struct fuse_corner_data *fdata;
  	struct fuse_corner *fuse, *prev_fuse;
  	struct corner *corner, *prev_corner, *end;
-@@ -1596,27 +1636,8 @@ static int cpr4_corner_init(struct cpr_t
+@@ -1593,27 +1633,8 @@ static int cpr4_corner_init(struct cpr_t
  	}
  
  	/*
@@ -231,7 +231,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	 *
  	 *     +                           +
  	 *     |                         v |
-@@ -1636,11 +1657,9 @@ static int cpr4_corner_init(struct cpr_t
+@@ -1633,11 +1654,9 @@ static int cpr4_corner_init(struct cpr_t
  	 */
  	for (i = 0; corner <= end; corner++, i++) {
  		int prev_quot;
@@ -243,7 +243,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		fuse = &thread->fuse_corners[fnum];
  		ring_osc_mask &= (u16)(~BIT(fuse->ring_osc_idx));
  		if (fnum)
-@@ -1653,19 +1672,7 @@ static int cpr4_corner_init(struct cpr_t
+@@ -1650,19 +1669,7 @@ static int cpr4_corner_init(struct cpr_t
  		corner->uV = fuse->uV;
  
  		if (prev_fuse) {
@@ -264,7 +264,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  			/*
  			 * Do not let the target quotient of a ring oscillator
-@@ -1731,8 +1738,8 @@ static int cpr4_corner_init(struct cpr_t
+@@ -1728,8 +1735,8 @@ static int cpr4_corner_init(struct cpr_t
  		corner->last_uV = corner->uV;
  
  		prev_corner = corner;

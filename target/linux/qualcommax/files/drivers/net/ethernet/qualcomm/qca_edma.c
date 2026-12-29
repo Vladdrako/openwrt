@@ -4635,13 +4635,15 @@ EXPORT_SYMBOL_GPL(qca_edma_switch_unregister);
 static int edma_ndo_setup_tc(struct net_device *netdev,
 			     enum tc_setup_type type, void *type_data)
 {
-	struct dsa_port *cpu_dp = netdev->dsa_ptr;
+	struct edma_priv *priv = netdev_priv(netdev);
+	struct dsa_switch *ds;
 
-	if (type != TC_SETUP_FT || !cpu_dp || !cpu_dp->ds->ops->port_setup_tc)
+	/* DSA has dsa_ptr unset while the ports come and go. */
+	ds = READ_ONCE(priv->sw_ds);
+	if (type != TC_SETUP_FT || !ds || !ds->ops->port_setup_tc)
 		return -EOPNOTSUPP;
 
-	return cpu_dp->ds->ops->port_setup_tc(cpu_dp->ds, cpu_dp->index, type,
-					      type_data);
+	return ds->ops->port_setup_tc(ds, 0, type, type_data);
 }
 
 static const struct net_device_ops edma_netdev_ops = {
@@ -4665,6 +4667,16 @@ static int edma_irq_index(unsigned int queue, unsigned int which)
 {
 	return queue ? EDMA_IRQS_PER_QUEUE + 1 +
 		       (queue - 1) * EDMA_IRQS_PER_QUEUE + which : which;
+}
+
+/* The interrupts are freed by devres, which leaves the hints to the driver. */
+static void edma_irq_hint_clear(void *data)
+{
+	struct edma_queue *q = data;
+
+	irq_update_affinity_hint(q->txcmpl_irq, NULL);
+	irq_update_affinity_hint(q->rxfill_irq, NULL);
+	irq_update_affinity_hint(q->rxdesc_irq, NULL);
 }
 
 /* Point every CPU-port queue back at the host receive ring while the NSS
@@ -4837,6 +4849,10 @@ static int edma_irq_init(struct edma_priv *priv)
 		irq_set_affinity_and_hint(q->txcmpl_irq, cpu);
 		irq_set_affinity_and_hint(q->rxfill_irq, cpu);
 		irq_set_affinity_and_hint(q->rxdesc_irq, cpu);
+
+		ret = devm_add_action_or_reset(dev, edma_irq_hint_clear, q);
+		if (ret)
+			return ret;
 	}
 
 	return 0;
@@ -5327,6 +5343,20 @@ static void edma_remove(struct platform_device *pdev)
 	edma_port_md_free(priv);
 }
 
+/* A kexec jumps without a reset of the SoC, and closing the netdev leaves the
+ * rings running, so they would go on receiving into memory that the next
+ * kernel uses. The core does not open or resize a detached device again.
+ */
+static void edma_shutdown(struct platform_device *pdev)
+{
+	struct edma_priv *priv = platform_get_drvdata(pdev);
+
+	rtnl_lock();
+	netif_device_detach(priv->netdev);
+	edma_hw_stop(priv);
+	rtnl_unlock();
+}
+
 static const struct edma_soc_data ipq60xx_data = {
 	.txcmpl_base = 0x79000,
 	.tx_int_base = 0x91000,
@@ -5365,6 +5395,7 @@ static struct platform_driver edma_driver = {
 	},
 	.probe = edma_probe,
 	.remove = edma_remove,
+	.shutdown = edma_shutdown,
 };
 
 module_platform_driver(edma_driver);

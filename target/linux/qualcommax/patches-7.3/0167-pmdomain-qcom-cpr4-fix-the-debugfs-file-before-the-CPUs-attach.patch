@@ -11,17 +11,19 @@ attach that failed, dereferences a NULL pointer. The num_corners check
 it has comes too late and does not help: num_corners is set before the
 corners are computed and stays set when that fails. The fuse corner
 lines print corner->freq with corner past the last corner, one element
-beyond the array on parts that run every OPP.
+beyond the array on parts that run every OPP, and the corner lines print
+quot_adjust under the label "quot".
 
 Take the driver lock, which the attach holds while it sets the corners
-up, print the corners only once thread->corner is set, and print each
-fuse corner's own frequency.
+up, print the corners only once thread->corner is set, print each fuse
+corner's own frequency, and print the target quotient each corner
+programs.
 
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/drivers/pmdomain/qcom/cpr4.c
 +++ b/drivers/pmdomain/qcom/cpr4.c
-@@ -1857,13 +1857,25 @@ static int cpr4_debug_info_show(struct s
+@@ -1855,13 +1855,25 @@ static int cpr4_debug_info_show(struct s
  {
  	struct cpr_thread *thread = s->private;
  	struct fuse_corner *fuse = thread->fuse_corners;
@@ -48,7 +50,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	irq_status = cpr_read(thread, CPR4_REG_IRQ_STATUS);
  	seq_printf(s, "irq_status = 0x%x\n", irq_status);
-@@ -1871,16 +1883,9 @@ static int cpr4_debug_info_show(struct s
+@@ -1869,25 +1881,19 @@ static int cpr4_debug_info_show(struct s
  	ctl = cpr_read(thread, CPR4_REG_CPR_CTL);
  	seq_printf(s, "cpr_ctl = 0x%x\n", ctl);
  
@@ -65,7 +67,10 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	for (i = 0; i < thread->num_corners; i++, corner++)
  		seq_printf(s, "corner %d - uV=[%d %d %d] quot=%d freq=%llu\n",
  			   i, corner->min_uV, corner->uV, corner->max_uV,
-@@ -1889,7 +1894,7 @@ static int cpr4_debug_info_show(struct s
+-			   corner->quot_adjust, corner->freq);
++			   corner->fuse_corner->quot - corner->quot_adjust,
++			   corner->freq);
+ 
  	for (i = 0; i < thread->desc->num_fuse_corners; i++, fuse++)
  		seq_printf(s, "fuse %d - uV=[%d %d %d] quot=%d freq=%llu\n",
  			   i, fuse->min_uV, fuse->uV, fuse->max_uV,
@@ -74,7 +79,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	reg = cpr_read(thread, CPR4_REG_RESULT0(tid));
  	seq_printf(s, "cpr_result_0 = 0x%x\n  [", reg);
-@@ -1917,6 +1922,9 @@ static int cpr4_debug_info_show(struct s
+@@ -1915,6 +1921,9 @@ static int cpr4_debug_info_show(struct s
  	seq_printf(s, "sensor_max = %lu", FIELD_GET(CPR4_RESULT2_SENSOR_MAX_MASK, reg));
  	seq_puts(s, "]\n");
  

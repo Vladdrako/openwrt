@@ -8,12 +8,11 @@ The IPQ8074 NPU rail has two fuse corners, NOM characterised at
 voltage in 8 mV steps from 912 mV and 992 mV, bounded by 752-912 mV and
 792-992 mV. IPQ8172, IPQ8173 and IPQ8174 run the NOM corner only.
 
-The values and adjustments follow the NPU description in the IPQ8074
-device tree of the QCA CPR driver that the CPRv4 driver replaced. The
-part type is 1 when the fused TURBO voltage is at or above 968 mV on v1
-silicon or above 832 mV on v2. Both corners are raised by 40 mV, or by
-24 mV on v1 parts of type 1. Type 1 parts on v2 silicon need another
-35 mV (NOM) and 27 mV (TURBO) below 0 C, their cold adjustment.
+The values and adjustments follow the NPU description of IPQ8074A (v2)
+silicon in the IPQ8074 device tree of the QCA CPR driver that the CPRv4
+driver replaced. Both corners are raised by 40 mV. Parts of type 1,
+whose fused TURBO voltage is above 832 mV, need another 35 mV (NOM) and
+27 mV (TURBO) below 0 C, their cold adjustment.
 
 On an AX3600 (IPQ8071A v2, NOM fused at 784 mV) the boot firmware leaves
 the rail at 824 mV: the NOM voltage with the 40 mV margin.
@@ -24,42 +23,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/drivers/pmdomain/qcom/cpr4.c
 +++ b/drivers/pmdomain/qcom/cpr4.c
-@@ -2590,18 +2590,29 @@ static const struct ipq8074_fuse_adj ipq
- 	  .cloop_uV = { 0, 0, 19000, 0 } },
- };
- 
-+/* Return 1 for v1 IPQ8074 silicon and 2 for v2 and later. */
-+static int ipq8074_soc_major(void)
-+{
-+	const struct socinfo *info;
-+
-+	info = qcom_smem_get(QCOM_SMEM_HOST_ANY, SMEM_HW_SW_BUILD_ID, NULL);
-+	if (IS_ERR(info))
-+		return PTR_ERR(info);
-+
-+	return SOCINFO_MAJOR(le32_to_cpu(info->ver)) > 1 ? 2 : 1;
-+}
-+
- static int ipq8074_cpr_init_fuse_data(struct cpr_drv *drv)
- {
- 	const struct ipq8074_fuse_adj *adj = NULL;
--	const struct socinfo *info;
- 	u32 soc_major, part_type, revision;
- 	int sturbo_uV, ret;
- 	unsigned int i;
- 
--	info = qcom_smem_get(QCOM_SMEM_HOST_ANY, SMEM_HW_SW_BUILD_ID, NULL);
--	if (IS_ERR(info))
--		return PTR_ERR(info);
--	soc_major = SOCINFO_MAJOR(le32_to_cpu(info->ver)) > 1 ? 2 : 1;
-+	ret = ipq8074_soc_major();
-+	if (ret < 0)
-+		return ret;
-+	soc_major = ret;
- 
- 	ret = nvmem_cell_read_variable_le_u32(drv->dev, "fusing-revision",
- 					      &revision);
-@@ -2662,6 +2673,100 @@ static const struct cpr_desc ipq8074_cpr
+@@ -2631,6 +2631,93 @@ static const struct cpr_desc ipq8074_cpr
  	.threads = (const struct cpr_thread_desc *[]) { &ipq8074_thread },
  };
  
@@ -108,21 +72,16 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 +}
 +
 +/*
-+ * The part type is 1 when the fused TURBO voltage is at or above 968 mV on
-+ * v1 silicon or above 832 mV on v2. Both corners get +40 mV, or +24 mV on
-+ * v1 type 1 parts. Type 1 parts on v2 silicon need +35 mV (NOM) and +27 mV
++ * The part type is 1 when the fused TURBO voltage is above 832 mV. Both
++ * corners get +40 mV, and type 1 parts need +35 mV (NOM) and +27 mV
 + * (TURBO) more below 0 C.
 + */
 +static int ipq8074_npu_init_fuse_data(struct cpr_drv *drv)
 +{
 +	static const int cold_uV[] = { 35000, 27000 };
-+	int soc_major, turbo_uV, adj_uV;
 +	bool part_type;
 +	unsigned int i;
-+
-+	soc_major = ipq8074_soc_major();
-+	if (soc_major < 0)
-+		return soc_major;
++	int turbo_uV;
 +
 +	turbo_uV = cpr_read_fuse_uV(ipq8074_npu_thread.init_voltage_width,
 +				    ipq8074_npu_thread.init_voltage_step,
@@ -131,17 +90,15 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 +				    "cpr0_init_voltage2", drv->dev);
 +	if (turbo_uV < 0)
 +		return turbo_uV;
-+	part_type = turbo_uV >= (soc_major == 1 ? 968000 : 832001);
-+
-+	adj_uV = soc_major == 1 && part_type ? 24000 : 40000;
++	part_type = turbo_uV > 832000;
 +
 +	for (i = 0; i < ARRAY_SIZE(ipq8074_npu_fuse_corners); i++) {
-+		ipq8074_npu_fuse_corners[i].volt_oloop_adjust = adj_uV;
++		ipq8074_npu_fuse_corners[i].volt_oloop_adjust = 40000;
 +		ipq8074_npu_fuse_corners[i].volt_cold_adjust =
-+			soc_major == 2 && part_type ? cold_uV[i] : 0;
++			part_type ? cold_uV[i] : 0;
 +	}
 +
-+	dev_dbg(drv->dev, "v%d silicon, part type %d\n", soc_major, part_type);
++	dev_dbg(drv->dev, "part type %d\n", part_type);
 +
 +	return 0;
 +}
@@ -160,7 +117,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  /* IPQ6018 APSS has four fuse corners mapped to six performance levels. */
  static const int ipq6018_ro_scaling[][CPR4_RO_COUNT] = {
  	{
-@@ -2751,6 +2856,7 @@ static const struct cpr_desc ipq6018_cpr
+@@ -2720,6 +2807,7 @@ static const struct cpr_desc ipq6018_cpr
  static const struct of_device_id cpr4_match_table[] = {
  	{ .compatible = "qcom,ipq6018-cpr4", .data = &ipq6018_cpr_desc },
  	{ .compatible = "qcom,ipq8074-cpr4", .data = &ipq8074_cpr_desc },
