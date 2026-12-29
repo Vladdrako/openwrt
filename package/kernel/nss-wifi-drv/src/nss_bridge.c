@@ -60,6 +60,8 @@ enum nss_br_why {
 	NSS_BR_PORT,		/* a port the firmware does not own */
 	NSS_BR_VLAN,
 	NSS_BR_CT,		/* translated or helped */
+	NSS_BR_TWICE,		/* a router on the LAN sends it back */
+	NSS_BR_PATH,		/* its directions use different ports */
 	NSS_BR_FULL,
 	NSS_BR_FIRMWARE,
 	NSS_BR_DYING,
@@ -70,7 +72,7 @@ enum nss_br_why {
 };
 
 static const char *const nss_br_why_name[] = {
-	"port", "vlan", "ct", "full", "firmware",
+	"port", "vlan", "ct", "twice", "path", "full", "firmware",
 	"dying", "idle", "moved", "gone",
 };
 
@@ -81,11 +83,14 @@ struct nss_br_conn {
 	struct nf_conn *ct;
 	struct nss_flow_br_dir dir[IP_CT_DIR_MAX];
 	int ifindex[IP_CT_DIR_MAX];
-	int br_ifindex[IP_CT_DIR_MAX];
+	int out_ifindex[IP_CT_DIR_MAX];
+	int br_ifindex;
+	u16 vlan;		/* the bridge's, 0: it does not filter */
 	u8 smac[IP_CT_DIR_MAX][ETH_ALEN];
 	u8 seen;
 	u8 state;
 	bool moved;
+	bool tended;
 	bool gone;
 	struct list_head gone_node;
 	u32 priority;
@@ -197,9 +202,61 @@ static struct net_device *nss_br_real(struct net_device *dev, u16 *vid,
 	return dev;
 }
 
+/* The VLAN the bridge forwards a frame in, 0 for a bridge that does not
+ * filter. It has applied the egress port's tagging by now, so a frame without
+ * a tag counts as one of the port's PVID.
+ */
+static u16 nss_br_vlan(const struct sk_buff *skb, const struct net_device *br,
+		       const struct net_device *out)
+{
+	u16 vlan = 0;
+
+	if (!br_vlan_enabled(br))
+		return 0;
+	if (skb_vlan_tag_present(skb))
+		return skb_vlan_tag_get_id(skb);
+	br_vlan_get_pvid_rcu(out, &vlan);
+
+	return vlan;
+}
+
+/* Add the tag a port's frames of the bridge's VLAN carry to what
+ * nss_br_real() found. False if the port is not in the VLAN, if the frames it
+ * takes and those it sends differ, as the rule has one tag for both, or if
+ * the port adds a tag of its own.
+ */
+static bool nss_br_port_tag(const struct net_device *br,
+			    const struct net_device *port, u16 vlan,
+			    u16 *vid, u16 *vtpid)
+{
+	struct bridge_vlan_info info;
+	bool untagged;
+
+	if (br_vlan_enabled(br) != !!vlan)
+		return false;
+	if (!vlan)
+		return true;
+	if (br_vlan_get_info_rcu(port, vlan, &info))
+		return false;
+
+	untagged = info.flags & BRIDGE_VLAN_INFO_UNTAGGED;
+	if (untagged != !!(info.flags & BRIDGE_VLAN_INFO_PVID))
+		return false;
+	if (untagged)
+		return true;
+	if (*vtpid)
+		return false;
+
+	*vid = vlan;
+	br_vlan_get_proto(br, vtpid);
+
+	return true;
+}
+
 /* Why this frame's connection cannot be offloaded, or NSS_BR_WHY_MAX. */
 static int nss_br_check(struct sk_buff *skb, const struct nf_conn *ct,
 			const struct nf_hook_state *state,
+			const struct net_device *br, u16 vlan,
 			struct net_device *rin, struct net_device *rout,
 			struct nss_flow_br_dir *in)
 {
@@ -207,13 +264,15 @@ static int nss_br_check(struct sk_buff *skb, const struct nf_conn *ct,
 
 	if (ct->status & IPS_NAT_MASK || nfct_help(ct))
 		return NSS_BR_CT;
-	/* The bridge has applied the egress port's tagging by now, and the
-	 * rule carries no bridge tag.
-	 */
-	if (skb_vlan_tag_present(skb))
+	/* A tag that means nothing to the bridge. */
+	if (skb_vlan_tag_present(skb) && !vlan)
 		return NSS_BR_VLAN;
-	/* A VLAN port is its device with the tag the rule then carries. */
-	if (!rin || !rout)
+	/* A VLAN port is its device with the tag the rule then carries. The
+	 * port the frame leaves by is checked when the other direction is
+	 * learned.
+	 */
+	if (!rin || !rout ||
+	    !nss_br_port_tag(br, state->in, vlan, &in->vid, &in->vtpid))
 		return NSS_BR_VLAN;
 	in->ifnum = nss_flow_ifnum(nss_br_core, rin->ifindex, &in->mtu);
 	if (in->ifnum < 0 || nss_flow_ifnum(nss_br_core, rout->ifindex, &mtu) < 0)
@@ -226,19 +285,55 @@ static int nss_br_check(struct sk_buff *skb, const struct nf_conn *ct,
 	return NSS_BR_WHY_MAX;
 }
 
+/* Whether a frame shows that the bridge forwards the connection twice. Both
+ * passes have the one entry, and a rule made of them would take the
+ * connection past the router between them.
+ */
+static bool nss_br_twice(const struct nss_br_conn *e, int dir,
+			 const struct sk_buff *skb,
+			 const struct net_device *in,
+			 const struct net_device *br, u16 vlan)
+{
+	const struct ethhdr *eth = eth_hdr(skb);
+
+	if (!e->seen)
+		return false;
+	if (e->br_ifindex != br->ifindex || e->vlan != vlan)
+		return true;
+	if (e->seen & BIT(dir) &&
+	    (e->ifindex[dir] != in->ifindex ||
+	     !ether_addr_equal(e->smac[dir], eth->h_source) ||
+	     !ether_addr_equal(e->dir[dir].dmac, eth->h_dest)))
+		return true;
+
+	return e->seen & BIT(!dir) &&
+	       (ether_addr_equal(e->smac[!dir], eth->h_source) ||
+		ether_addr_equal(e->dir[!dir].dmac, eth->h_dest));
+}
+
+/* Whether a direction leaves by the port the other one enters by, where the
+ * rule sends it. A first frame that was flooded shows some other port, so the
+ * address that enters there will do.
+ */
+static bool nss_br_path(const struct nss_br_conn *e, int dir)
+{
+	return e->out_ifindex[dir] == e->ifindex[!dir] ||
+	       ether_addr_equal(e->dir[dir].dmac, e->smac[!dir]);
+}
+
 static unsigned int nss_br_hook(void *priv, struct sk_buff *skb,
 				const struct nf_hook_state *state)
 {
 	struct dsa_switch *sw_in = NULL, *sw_out = NULL;
 	struct nss_flow_br_dir in = {};
-	struct net_device *rin, *rout, *master;
+	struct net_device *rin, *rout, *br;
 	enum ip_conntrack_info ctinfo;
-	u16 vid, vtpid;
+	u16 vid, vtpid, vlan;
 	struct nss_br_conn *e;
 	struct nf_conn *ct;
-	bool kick = false;
+	bool kick = false, compare;
 	int dir, why;
-	u8 proto;
+	u8 proto, tcp = TCP_CONNTRACK_ESTABLISHED;
 
 	ct = nf_ct_get(skb, &ctinfo);
 	if (!ct || !is_unicast_ether_addr(eth_hdr(skb)->h_dest))
@@ -253,30 +348,49 @@ static unsigned int nss_br_hook(void *priv, struct sk_buff *skb,
 	if (IS_ERR(rin) || IS_ERR(rout))
 		return NF_ACCEPT;
 
-	/* Wired to wired is the switch's; a VLAN port is as wireless as the
-	 * device under it.
+	/* Wired to wired is the switch's, but may be the other pass of a
+	 * connection learned here; a VLAN port is as wireless as the device
+	 * under it.
 	 */
-	if ((!rin || !rin->ieee80211_ptr) &&
-	    (!rout || !rout->ieee80211_ptr) &&
-	    sw_in == sw_out)
+	compare = (!rin || !rin->ieee80211_ptr) &&
+		  (!rout || !rout->ieee80211_ptr) &&
+		  sw_in == sw_out;
+	if (compare && !e)
 		return NF_ACCEPT;
 
 	/* A UDP sender may fall silent once the reply starts, so its
-	 * direction is learned before there is one.
+	 * direction is learned before there is one. TCP is learned from the
+	 * handshake on, as that shows each pass in turn, and offloaded once
+	 * it is established.
 	 */
 	proto = nf_ct_protonum(ct);
-	if (proto != IPPROTO_UDP &&
-	    (proto != IPPROTO_TCP ||
-	     READ_ONCE(ct->proto.tcp.state) != TCP_CONNTRACK_ESTABLISHED))
+	if (proto == IPPROTO_TCP)
+		tcp = READ_ONCE(ct->proto.tcp.state);
+	else if (proto != IPPROTO_UDP)
+		return NF_ACCEPT;
+	if (tcp > TCP_CONNTRACK_ESTABLISHED)
 		return NF_ACCEPT;
 
-	why = nss_br_check(skb, ct, state, rin, rout, &in);
+	br = netdev_master_upper_dev_get_rcu(state->in);
+	if (!br || !netif_is_bridge_master(br))
+		return NF_ACCEPT;
+
+	vlan = nss_br_vlan(skb, br, state->out);
+	why = compare ? NSS_BR_WHY_MAX :
+			nss_br_check(skb, ct, state, br, vlan, rin, rout, &in);
+	/* A SYN may be flooded to a port that is refused. */
+	if (why != NSS_BR_WHY_MAX && tcp != TCP_CONNTRACK_ESTABLISHED) {
+		why = NSS_BR_WHY_MAX;
+		compare = true;
+	}
 	dir = CTINFO2DIR(ctinfo);
 
 	spin_lock_bh(&nss_br_lock);
 
 	e = nss_br_find(ct);
 	if (!e) {
+		if (compare)
+			goto out;
 		if (nss_br_n >= NSS_BR_MAX) {
 			nss_br_why[NSS_BR_FULL]++;
 			goto out;
@@ -290,27 +404,47 @@ static unsigned int nss_br_hook(void *priv, struct sk_buff *skb,
 		nss_br_n++;
 	}
 
-	if (e->state != NSS_BR_LEARN)
+	/* An end station that moved: the gc is about to free the entry. */
+	if (e->state != NSS_BR_LEARN || e->moved)
 		goto out;
 
+	/* The VLAN of a SYN that was flooded may be another port's. */
+	if (why == NSS_BR_WHY_MAX &&
+	    nss_br_twice(e, dir, skb, state->in, br,
+			 tcp == TCP_CONNTRACK_ESTABLISHED ? vlan : e->vlan)) {
+		why = NSS_BR_TWICE;
+		/* Not learned again when an end station moves. */
+		e->seen = 0;
+	}
 	if (why != NSS_BR_WHY_MAX) {
 		nss_br_why[why]++;
 		WRITE_ONCE(e->state, NSS_BR_SKIP);
 		goto out;
 	}
+	if (compare)
+		goto out;
 
 	ether_addr_copy(in.dmac, eth_hdr(skb)->h_dest);
 	e->dir[dir] = in;
 	e->ifindex[dir] = state->in->ifindex;
-	master = netdev_master_upper_dev_get_rcu(state->in);
-	e->br_ifindex[dir] = master ? master->ifindex : 0;
+	e->out_ifindex[dir] = state->out->ifindex;
+	e->br_ifindex = br->ifindex;
+	e->vlan = vlan;
 	ether_addr_copy(e->smac[dir], eth_hdr(skb)->h_source);
 	if (dir == IP_CT_DIR_ORIGINAL)
 		e->priority = min_t(u32, skb->priority, NSS_BR_MAX_PRIORITY);
 	e->seen |= BIT(dir);
-	if (e->seen == (BIT(IP_CT_DIR_ORIGINAL) | BIT(IP_CT_DIR_REPLY))) {
+	if (e->seen != (BIT(IP_CT_DIR_ORIGINAL) | BIT(IP_CT_DIR_REPLY)) ||
+	    tcp != TCP_CONNTRACK_ESTABLISHED)
+		goto out;
+
+	if (nss_br_path(e, IP_CT_DIR_ORIGINAL) &&
+	    nss_br_path(e, IP_CT_DIR_REPLY)) {
 		smp_store_release(&e->state, NSS_BR_READY);
 		kick = true;
+	} else {
+		nss_br_why[NSS_BR_PATH]++;
+		WRITE_ONCE(e->state, NSS_BR_SKIP);
 	}
 
 out:
@@ -383,14 +517,21 @@ static int nss_br_fdb_event(struct notifier_block *nb, unsigned long event,
 	struct switchdev_notifier_fdb_info *fi = ptr;
 	struct net_device *dev = switchdev_notifier_info_to_dev(ptr);
 	struct nss_br_conn *e;
+	struct net_device *br;
 	bool kick = false;
 	int bkt, d;
 
 	if (event != SWITCHDEV_FDB_ADD_TO_DEVICE || fi->is_local)
 		return NOTIFY_DONE;
 
+	br = netdev_master_upper_dev_get_rcu(dev);
+	if (!br)
+		return NOTIFY_DONE;
+
 	spin_lock_bh(&nss_br_lock);
 	hash_for_each(nss_br_tbl, bkt, e, hnode) {
+		if (e->br_ifindex != br->ifindex || e->vlan != fi->vid)
+			continue;
 		for (d = 0; d < IP_CT_DIR_MAX; d++) {
 			if (!(e->seen & BIT(d)) ||
 			    e->ifindex[d] == dev->ifindex ||
@@ -438,9 +579,9 @@ static void nss_br_push(struct nss_br_conn *e)
 }
 
 /* Whether the bridge port a direction entered by is still a port of the same
- * bridge and stands on the device, tag and MTU its rule was built with: a VLAN
- * port is resolved as nss_br_check() did, as the firmware knows only the
- * device under it.
+ * bridge and VLAN and stands on the device, tag and MTU its rule was built
+ * with: a VLAN port is resolved as nss_br_check() did, as the firmware knows
+ * only the device under it.
  */
 static bool nss_br_port_same(const struct nss_br_conn *e, int d)
 {
@@ -454,9 +595,10 @@ static bool nss_br_port_same(const struct nss_br_conn *e, int d)
 	port = dev_get_by_index_rcu(&init_net, e->ifindex[d]);
 	master = port ? netdev_master_upper_dev_get_rcu(port) : NULL;
 	if (master && netif_is_bridge_port(port) &&
-	    master->ifindex == e->br_ifindex[d]) {
+	    master->ifindex == e->br_ifindex) {
 		dev = nss_br_real(port, &vid, &vtpid, NULL);
-		if (IS_ERR(dev))
+		if (IS_ERR(dev) ||
+		    !nss_br_port_tag(master, port, e->vlan, &vid, &vtpid))
 			dev = NULL;
 		port_mtu = port->mtu;
 	}
@@ -502,17 +644,38 @@ static int nss_br_keep(struct nss_br_conn *e)
 	return NSS_BR_WHY_MAX;
 }
 
+/* Whether the hook still learns from a connection's frames. A SYN without an
+ * answer would hold its entry for minutes, and the answer shows the passes as
+ * well as the SYN did.
+ */
+static bool nss_br_learns(const struct nf_conn *ct)
+{
+	u8 tcp;
+
+	if (nf_ct_protonum(ct) != IPPROTO_TCP)
+		return true;
+
+	tcp = READ_ONCE(ct->proto.tcp.state);
+
+	return tcp == TCP_CONNTRACK_SYN_RECV ||
+	       tcp == TCP_CONNTRACK_ESTABLISHED;
+}
+
 static void nss_br_tend(struct nss_br_conn *e)
 {
 	u8 state = smp_load_acquire(&e->state);
 	int why = NSS_BR_WHY_MAX;
 
-	if (nf_ct_is_dying(e->ct))
+	/* One whose first frame was dropped after the hook never dies. */
+	if (nf_ct_is_dying(e->ct) ||
+	    (e->tended && !nf_ct_is_confirmed(e->ct)))
 		why = NSS_BR_DYING;
 	else if (READ_ONCE(e->moved))
 		why = NSS_BR_MOVED;
 	else if (READ_ONCE(e->gone))
 		why = NSS_BR_GONE;
+	else if (state == NSS_BR_LEARN && e->tended && !nss_br_learns(e->ct))
+		why = NSS_BR_IDLE_DROP;
 	else if (state == NSS_BR_READY && !nss_br_ports_same(e))
 		why = NSS_BR_GONE;
 	else if (state == NSS_BR_READY)
@@ -520,6 +683,7 @@ static void nss_br_tend(struct nss_br_conn *e)
 	else if (state == NSS_BR_PUSHED)
 		why = nss_br_keep(e);
 
+	e->tended = true;
 	if (why == NSS_BR_WHY_MAX)
 		return;
 
@@ -566,23 +730,30 @@ static bool nss_br_tag_8021q_port(struct net_device *dev)
 	return !IS_ERR(dp) && dp->ds->tag_8021q_ctx;
 }
 
-/* A rule names a tag_8021q switch port by its bridge's VID, which comes from
- * the bridge number, and a bridge that gives its number up hands it to the
- * next bridge the switch offloads. The rules of such a port that leaves a
- * bridge, or that DSA stops or starts offloading (a change of DSA conduit does
- * both without leaving, and may take another number), are therefore deleted
- * before the notifier returns, while the caller still holds the rtnl that a
- * join, and with it the reuse of a number, needs. Any other port names no
- * bridge in its rules: its entries are only marked gone, and the gc deletes
- * them outside rtnl. The gc frees every marked entry.
+/* Whether a direction of @e enters by the bridge port @ifindex or by the
+ * firmware's interface @if_num. No port is 0 and no interface is -1.
  */
-static void nss_br_withdraw_port(struct net_device *dev)
+static bool nss_br_uses(const struct nss_br_conn *e, int ifindex, int if_num)
 {
-	bool now = nss_br_tag_8021q_port(dev);
+	int d;
+
+	for (d = 0; d < IP_CT_DIR_MAX; d++)
+		if ((e->seen & BIT(d)) &&
+		    (e->ifindex[d] == ifindex || e->dir[d].ifnum == if_num))
+			return true;
+
+	return false;
+}
+
+/* Mark every entry over a port or an interface gone, for the gc to delete its
+ * rule and free it. With @now the rules are deleted before this returns.
+ */
+static void nss_br_withdraw(int ifindex, int if_num, bool now)
+{
 	struct nss_br_conn *e;
 	LIST_HEAD(gone);
 	bool any = false;
-	int bkt, d;
+	int bkt;
 
 	/* No entry is freed while this is held. */
 	if (now)
@@ -590,14 +761,10 @@ static void nss_br_withdraw_port(struct net_device *dev)
 	spin_lock_bh(&nss_br_lock);
 	if (nss_br_live) {
 		hash_for_each(nss_br_tbl, bkt, e, hnode) {
-			for (d = 0; d < IP_CT_DIR_MAX; d++)
-				if ((e->seen & BIT(d)) &&
-				    e->ifindex[d] == dev->ifindex)
-					break;
-			if (d == IP_CT_DIR_MAX)
+			if (!nss_br_uses(e, ifindex, if_num))
 				continue;
-			/* Marked by the other port's withdrawal, which left
-			 * the delete to the gc, perhaps after rtnl is let go.
+			/* Even one marked before: that withdrawal may have
+			 * left the delete to the gc.
 			 */
 			if (now)
 				list_add_tail(&e->gone_node, &gone);
@@ -623,6 +790,32 @@ static void nss_br_withdraw_port(struct net_device *dev)
 		WRITE_ONCE(e->state, NSS_BR_SKIP);
 	}
 	mutex_unlock(&nss_br_tend_lock);
+}
+
+/* A rule names a tag_8021q switch port by its bridge's VID, which comes from
+ * the bridge number, and a bridge that gives its number up hands it to the
+ * next bridge the switch offloads. The rules of such a port that leaves a
+ * bridge, or that DSA stops or starts offloading (a change of DSA conduit does
+ * both without leaving, and may take another number), are therefore deleted
+ * before the notifier returns, while the caller still holds the rtnl that a
+ * join, and with it the reuse of a number, needs. Any other port names no
+ * bridge in its rules, and the gc deletes them outside rtnl.
+ */
+static void nss_br_withdraw_port(struct net_device *dev)
+{
+	nss_br_withdraw(dev->ifindex, -1, nss_br_tag_8021q_port(dev));
+}
+
+/**
+ * nss_bridge_withdraw - delete every bridged rule over a firmware interface
+ * @if_num: the interface, which no lookup finds any more
+ *
+ * A ready entry has its interfaces checked and is pushed under one hold of
+ * nss_br_tend_lock, which this takes. May sleep.
+ */
+void nss_bridge_withdraw(int if_num)
+{
+	nss_br_withdraw(0, if_num, true);
 }
 
 static void nss_br_drain(struct net_device *dev)

@@ -1414,6 +1414,7 @@ define KernelPackage/rxrpc
 	$(LINUX_DIR)/net/rxrpc/rxrpc.ko
   AUTOLOAD:=$(call AutoLoad,30,rxrpc)
   DEPENDS:= \
+	+!LINUX_6_18:kmod-crypto-des \
 	+LINUX_6_18:kmod-crypto-fcrypt \
 	+kmod-crypto-hmac \
 	+kmod-crypto-manager \

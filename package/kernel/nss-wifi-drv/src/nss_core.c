@@ -559,10 +559,12 @@ static void nss_core_halt(struct nss_core *core)
 	 * nothing of theirs in the switch.
 	 */
 	core->phys_armed = 0;
+	core->load = (struct nss_core_load){};
 	nss_bridge_stop();
 	nss_flow_flush();
 	nss_mc_flush();
 	nss_redir_halt(core);
+	nss_xlat_halt(core);
 
 	nss_log_shadow_stop(core);
 	nss_rings_stop(core);
@@ -593,13 +595,18 @@ static void nss_core_halt(struct nss_core *core)
  * unconfigured pool is unbounded the other way: the firmware accepted 82242
  * buffers, 329 MB of slab on a 411 MB box, within ten seconds of the core
  * booting. The Wi-Fi data plane's own share of it is declared separately,
- * through nss_wifi_pool_set(). The ceiling is that share plus the 8192 the
- * connections and the exception path take; the firmware fills whatever
- * ceiling it is given, and each buffer costs a 4 KB slab object.
+ * through nss_wifi_pool_set(). The ceiling is what the radios' receive rings
+ * hold plus a reserve for the connections, the exception path and the frames
+ * in flight. With 8192 in reserve the firmware still refused one or two rules
+ * in a thousand under load. It fills whatever ceiling it is given, and each
+ * buffer costs a 4 KB slab object.
  */
-static unsigned int nss_pool_size = 16384;
+#define NSS_POOL_RESERVE	10240
+#define NSS_POOL_MIN		16384
+
+static unsigned int nss_pool_size;
 module_param_named(pool_size, nss_pool_size, uint, 0644);
-MODULE_PARM_DESC(pool_size, "empty buffers the host will lend the firmware");
+MODULE_PARM_DESC(pool_size, "empty buffers the host will lend the firmware (0: from the receive rings)");
 
 static unsigned int nss_pool_low = 4352;
 module_param_named(pool_low, nss_pool_low, uint, 0644);
@@ -611,12 +618,15 @@ MODULE_PARM_DESC(pool_low, "buffers below which the firmware asks for more");
  */
 unsigned int nss_pool_ceiling(void)
 {
+	unsigned int size = nss_pool_size;
+
+	if (!size)
+		size = max(nss_wifili_rx_entries() + NSS_POOL_RESERVE,
+			   NSS_POOL_MIN);
 	if (nss_pool_low < NSS_RING_ENTRIES)
 		nss_pool_low = NSS_RING_ENTRIES;
-	if (nss_pool_size < 2 * nss_pool_low)
-		nss_pool_size = 2 * nss_pool_low;
 
-	return nss_pool_size;
+	return max(size, 2 * nss_pool_low);
 }
 
 #define NSS_N2H_RPS_CFG			1
@@ -731,10 +741,11 @@ static void nss_accel_in_core(struct nss_core *core)
 static void nss_pool_configure(struct nss_core *core)
 {
 	struct nss_n2h_payload_info p = {};
+	u32 size = core->lent_size / 2;	/* see nss_rings_start() */
 	int ret;
 
-	ret = nss_pool_set(core, nss_pool_ceiling());
-	dev_info(core->dev, "payload pool set to %u: %d\n", nss_pool_size, ret);
+	ret = nss_pool_set(core, size);
+	dev_info(core->dev, "payload pool set to %u: %d\n", size, ret);
 
 	p.cm.interface = NSS_INTERFACE_N2H;
 	p.cm.type = NSS_N2H_GET_WATER_MARK;
@@ -872,10 +883,35 @@ int nss_wifi_pool_set(struct nss_core *core, u32 payloads)
 /* The firmware reports its own load for clock scaling about a thousand times
  * a second until told not to, and this driver scales nothing. It is told
  * the rate the core already runs at, so the clock is not moved by this.
+ * load=1 keeps the reports on, for measuring; debugfs "load_report" turns
+ * them on and off on a running core.
  */
 #define NSS_INTERFACE_COREFREQ		175
 #define NSS_COREFREQ_CHANGE		1
+#define NSS_COREFREQ_CORE_STATS		3
 #define NSS_CLK_CORE			14
+
+/* As qca-nss-drv's nss_freq.c, three quarters of an instruction per cycle
+ * counts as full, about a second of reports is averaged, and a report above
+ * one instruction per cycle, or of none, is discarded. nss_freq.c also drops
+ * a report below 1%, which reads an idle core high; it is kept here. Nor is a
+ * report taken to cover a millisecond: IPQ8074's firmware at 1689.6 MHz sends
+ * about 1128 a second, so each covers some 1.5 million cycles, and dividing
+ * by 1.69 million read the load 11% low. The cycles a report covers are
+ * measured instead, from each window's reports and the time they took, and
+ * apply to the next window; the first window assumes a millisecond.
+ */
+#define NSS_LOAD_FULL_PCT		75
+#define NSS_LOAD_SAMPLES		1000
+
+static bool nss_load_report;
+module_param_named(load, nss_load_report, bool, 0644);
+MODULE_PARM_DESC(load, "keep the firmware's load reports on, read when a core boots");
+
+struct nss_corefreq_stats_msg {
+	struct nss_cmn_msg cm;
+	u32 inst_cnt_total;
+};
 
 struct nss_corefreq_msg {
 	struct nss_cmn_msg cm;
@@ -886,7 +922,7 @@ struct nss_corefreq_msg {
 	s32 ack;
 };
 
-static void nss_core_stats_off(struct nss_core *core)
+static void nss_core_load_reports(struct nss_core *core, bool on)
 {
 	struct nss_corefreq_msg m = {};
 	int ret;
@@ -898,10 +934,86 @@ static void nss_core_stats_off(struct nss_core *core)
 	m.cm.type = NSS_COREFREQ_CHANGE;
 	m.frequency = clk_get_rate(core->clks[NSS_CLK_CORE].clk);
 	m.start_or_end = 1;
-	ret = nss_msg_send(core, &m, sizeof(m));
+	m.stats_enable = on;
 
-	dev_info(core->dev, "load reports off at %u Hz: %d ack %d\n",
-		 m.frequency, ret, m.ack);
+	/* Turned on again, the core still reports: wait out the receive poll
+	 * that may be in the middle of one.
+	 */
+	if (READ_ONCE(core->load.on)) {
+		WRITE_ONCE(core->load.on, false);
+		synchronize_net();
+	}
+
+	core->load = (struct nss_core_load){
+		.khz = m.frequency / 1000,
+		.cycles = m.frequency / 1000,
+		.min = 100,
+		.start = ktime_get_ns(),
+	};
+	ret = nss_msg_send(core, &m, sizeof(m));
+	/* Pairs with nss_core_load_notify(): a report counts into the reset
+	 * figures only.
+	 */
+	smp_store_release(&core->load.on, on && !ret);
+
+	dev_info(core->dev, "load reports %s at %u Hz: %d ack %d\n",
+		 on ? "on" : "off", m.frequency, ret, m.ack);
+}
+
+/* One report. Reports arrive on one CPU at a time, from the core's notify
+ * ring; debugfs reads what they leave without a lock. "total" only grows,
+ * so a reader that keeps its own samples gets the load between two of them
+ * as the difference in total over the difference in reports kept.
+ */
+bool nss_core_load_notify(struct nss_core *core, const struct nss_cmn_msg *ncm,
+			  u32 len)
+{
+	const struct nss_corefreq_stats_msg *m;
+	struct nss_core_load *l = &core->load;
+	u64 full, now, ns;
+	u32 pct;
+
+	if (NSS_INTERFACE_NUM_GET(ncm->interface) != NSS_INTERFACE_COREFREQ)
+		return false;
+	if (ncm->type != NSS_COREFREQ_CORE_STATS || len < sizeof(*m) ||
+	    !smp_load_acquire(&l->on) || !l->cycles)
+		return true;
+
+	m = container_of_const(ncm, struct nss_corefreq_stats_msg, cm);
+	l->reports++;
+	l->n++;
+	if (!m->inst_cnt_total || m->inst_cnt_total > l->cycles) {
+		l->discarded++;
+	} else {
+		full = (u64)l->cycles * NSS_LOAD_FULL_PCT;
+		pct = div64_u64((u64)m->inst_cnt_total * 100 * 100 + full / 2,
+				full);
+		l->sum += pct;
+		l->kept++;
+		WRITE_ONCE(l->total, l->total + pct);
+	}
+	if (l->n < NSS_LOAD_SAMPLES)
+		return true;
+
+	now = ktime_get_ns();
+	ns = now - l->start;
+	if (l->kept) {
+		pct = min_t(u32, l->sum / l->kept, 100);
+		WRITE_ONCE(l->pct, pct);
+		WRITE_ONCE(l->min, min(l->min, pct));
+		WRITE_ONCE(l->max, max(l->max, pct));
+	}
+	WRITE_ONCE(l->window_ms, div_u64(ns, NSEC_PER_MSEC));
+	full = div64_u64((u64)l->khz * ns, (u64)l->n * NSEC_PER_MSEC);
+	if (full)
+		WRITE_ONCE(l->cycles, min_t(u64, full, U32_MAX));
+	l->start = now;
+	l->windows++;
+	l->sum = 0;
+	l->n = 0;
+	l->kept = 0;
+
+	return true;
 }
 
 static int nss_core_boot(struct nss_core *core)
@@ -990,7 +1102,7 @@ static int nss_core_boot(struct nss_core *core)
 	nss_accel_in_core(core);
 	nss_rps_enable(core);
 	nss_pbuf_pool_add(core, nss_pbuf_bytes);
-	nss_core_stats_off(core);
+	nss_core_load_reports(core, READ_ONCE(nss_load_report));
 	nss_bridge_start(core);
 
 	return 0;
@@ -1211,6 +1323,8 @@ static int nss_rx_show(struct seq_file *s, void *unused)
 		   atomic64_read(&core->rx_desync));
 	seq_printf(s, "tx returned twice: %llu\n", core->tx_dup);
 
+	nss_wifili_ext_print(s);
+
 	for (i = 0; i < core->ext_seen; i++) {
 		const struct nss_ext_seen *e = &core->ext[i];
 		int w;
@@ -1333,6 +1447,54 @@ static int nss_redir_show(struct seq_file *s, void *unused)
 	return 0;
 }
 DEFINE_SHOW_ATTRIBUTE(nss_redir);
+
+static int nss_xlat_show(struct seq_file *s, void *unused)
+{
+	nss_xlat_print(s);
+	return 0;
+}
+DEFINE_SHOW_ATTRIBUTE(nss_xlat);
+
+static int nss_load_show(struct seq_file *s, void *unused)
+{
+	struct nss_core *core = s->private;
+	struct nss_core_load *l = &core->load;
+
+	seq_printf(s, "reports %d clock %u kHz cycles %u\n", READ_ONCE(l->on),
+		   l->khz, READ_ONCE(l->cycles));
+	if (!READ_ONCE(l->windows))
+		return 0;
+	seq_printf(s, "load %u%% min %u%% max %u%% window %u ms\n",
+		   READ_ONCE(l->pct), READ_ONCE(l->min), READ_ONCE(l->max),
+		   READ_ONCE(l->window_ms));
+	seq_printf(s, "windows %llu reports %llu discarded %llu total %llu\n",
+		   l->windows, l->reports, l->discarded, READ_ONCE(l->total));
+
+	return 0;
+}
+DEFINE_SHOW_ATTRIBUTE(nss_load);
+
+static int nss_load_report_get(void *data, u64 *val)
+{
+	*val = READ_ONCE(nss_load_report);
+
+	return 0;
+}
+
+static int nss_load_report_set(void *data, u64 val)
+{
+	struct nss_core *core = data;
+
+	guard(mutex)(&core->lock);
+	WRITE_ONCE(nss_load_report, !!val);
+	if (core->running)
+		nss_core_load_reports(core, !!val);
+
+	return 0;
+}
+
+DEFINE_DEBUGFS_ATTRIBUTE(nss_load_report_fops, nss_load_report_get,
+			 nss_load_report_set, "%llu\n");
 
 static int nss_mesh_show(struct seq_file *s, void *unused)
 {
@@ -1540,6 +1702,7 @@ static int nss_probe(struct platform_device *pdev)
 	nss_flow_bind(core);
 	nss_mc_bind(core);
 	nss_redir_bind(core);
+	nss_xlat_bind(core);
 
 	core->debugfs = debugfs_create_dir(dev_name(dev), NULL);
 	debugfs_create_file("boot", 0600, core->debugfs, core, &nss_boot_fops);
@@ -1567,6 +1730,12 @@ static int nss_probe(struct platform_device *pdev)
 			    &nss_mesh_fops);
 	debugfs_create_file("redir", 0400, core->debugfs, core,
 			    &nss_redir_fops);
+	debugfs_create_file("xlat", 0400, core->debugfs, core,
+			    &nss_xlat_fops);
+	debugfs_create_file("load", 0400, core->debugfs, core,
+			    &nss_load_fops);
+	debugfs_create_file("load_report", 0600, core->debugfs, core,
+			    &nss_load_report_fops);
 
 	return 0;
 }
@@ -1588,6 +1757,7 @@ static void nss_remove(struct platform_device *pdev)
 	flush_work(&core->edma_reset);
 	/* After the halt, which forgets the bound core's node pairs. */
 	nss_redir_bind(NULL);
+	nss_xlat_bind(NULL);
 	dev_put(core->conduit);
 	nss_clocks_disable(core);
 }
@@ -1631,12 +1801,24 @@ static int __init nss_module_init(void)
 	if (ret)
 		goto redir;
 
-	ret = platform_driver_register(&nss_driver);
+	ret = nss_xlat_init();
 	if (ret)
 		goto bridge;
 
+	ret = nss_wifili_vlan_init();
+	if (ret)
+		goto xlat;
+
+	ret = platform_driver_register(&nss_driver);
+	if (ret)
+		goto vlan;
+
 	return 0;
 
+vlan:
+	nss_wifili_vlan_exit();
+xlat:
+	nss_xlat_exit();
 bridge:
 	nss_bridge_exit();
 redir:
@@ -1653,6 +1835,8 @@ module_init(nss_module_init);
 static void __exit nss_module_exit(void)
 {
 	platform_driver_unregister(&nss_driver);
+	nss_wifili_vlan_exit();
+	nss_xlat_exit();
 	nss_bridge_exit();
 	nss_redir_exit();
 	nss_wifili_me_exit();

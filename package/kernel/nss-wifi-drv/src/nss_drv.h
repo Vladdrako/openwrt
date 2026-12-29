@@ -360,6 +360,25 @@ struct nss_fw_line {
 	bool mesh;
 };
 
+/* The firmware's own load, while it reports it. */
+struct nss_core_load {
+	bool on;
+	u32 khz;		/* the core's clock */
+	u32 cycles;		/* the core's cycles in one report, measured */
+	u64 sum;
+	u32 n;			/* reports in this window */
+	u32 kept;		/* of them, not discarded */
+	u32 pct;		/* the last full window */
+	u32 min;
+	u32 max;
+	u64 start;		/* ns */
+	u32 window_ms;
+	u64 windows;
+	u64 reports;
+	u64 discarded;
+	u64 total;		/* every kept report's load, summed */
+};
+
 struct nss_core {
 	struct device *dev;
 	const struct nss_soc *soc;
@@ -432,6 +451,7 @@ struct nss_core {
 	u8 ext_seen;
 	u64 rx_type[8];
 	u64 notify;
+	struct nss_core_load load;
 	u64 tx_posted;
 	/* Several receive polls at once. */
 	atomic64_t tx_done;
@@ -470,8 +490,10 @@ void nss_core_resume(struct nss_core *core);
 int nss_rings_start(struct nss_core *core);
 void nss_iface_bind(struct nss_core *core);
 void nss_iface_unbind(struct nss_core *core);
+void nss_iface_release(struct nss_core *core, int if_num);
 void nss_rings_stop(struct nss_core *core);
 void nss_rings_quiesce(struct nss_core *core);
+void nss_rings_sync(struct nss_core *core);
 int nss_data_send(struct nss_core *core, struct sk_buff *skb, u32 if_num,
 		  u16 flags);
 void nss_doorbell(struct nss_core *core, u32 intr);
@@ -485,6 +507,7 @@ void nss_msg_seen(struct nss_core *core, const struct nss_cmn_msg *ncm,
 		  u32 len);
 int nss_wifili_probe(struct nss_core *core, struct seq_file *s);
 int nss_wifili_start(struct seq_file *s);
+u32 nss_wifili_rx_entries(void);
 void nss_wifili_resume(struct nss_core *core);
 void nss_wifili_halted(struct nss_core *core);
 bool nss_wifili_reset(struct nss_core *core, bool started);
@@ -502,6 +525,17 @@ bool nss_wifili_is_soc(u32 if_num);
 void nss_wifili_me_snoop(u32 if_num, struct sk_buff *skb);
 bool nss_wifili_rx_80211(u32 if_num, struct net_device *dev,
 			 struct sk_buff *skb, struct napi_struct *napi);
+enum nss_wifili_ext {
+	NSS_WIFILI_EXT_DELIVER,
+	NSS_WIFILI_EXT_TAKEN,
+	NSS_WIFILI_EXT_UNKNOWN,
+};
+
+enum nss_wifili_ext nss_wifili_vdev_ext(u32 if_num, struct net_device *dev,
+					struct sk_buff *skb);
+bool nss_wifili_vdev_is(u32 if_num);
+bool nss_wifili_vlan_is(u32 if_num);
+void nss_wifili_ext_print(struct seq_file *s);
 void nss_wifili_me_print(struct seq_file *s);
 void nss_wifili_me_exit(void);
 int nss_wifili_vdev_msg(struct nss_core *core, int if_num, u32 type,
@@ -547,7 +581,7 @@ struct nss_flow_br_dir {
 	int ifnum;
 	u32 mtu;
 	u8 dmac[ETH_ALEN];
-	u16 vid;		/* tag of the port this direction arrives on */
+	u16 vid;		/* tag its frames arrive with */
 	u16 vtpid;		/* 0: untagged */
 };
 
@@ -559,12 +593,15 @@ int nss_bridge_init(void);
 void nss_bridge_exit(void);
 void nss_bridge_start(struct nss_core *core);
 void nss_bridge_stop(void);
+void nss_bridge_withdraw(int if_num);
 void nss_bridge_print(struct seq_file *s);
 void nss_flow_flush(void);
 void nss_flow_withdraw_dev(const struct net_device *dev);
 int nss_flow_dyn_alloc(struct nss_core *core, u32 type);
 void nss_flow_dyn_free(struct nss_core *core, u32 type, int if_num);
 void nss_flow_notify(const struct nss_cmn_msg *ncm, u32 len);
+bool nss_core_load_notify(struct nss_core *core, const struct nss_cmn_msg *ncm,
+			  u32 len);
 void nss_flow_print(struct seq_file *s);
 int nss_flow_init(void);
 void nss_flow_exit(void);
@@ -576,9 +613,25 @@ void nss_redir_arm(struct nss_core *core);
 void nss_redir_halt(struct nss_core *core);
 void nss_redir_print(struct seq_file *s);
 int nss_redir_init(void);
+int nss_wifili_vlan_init(void);
+void nss_wifili_vlan_exit(void);
 void nss_redir_exit(void);
+extern const u8 nss_xlat_mac[ETH_ALEN];
+bool nss_xlat_bound(int ifindex);
+bool nss_xlat_known(struct net_device *dev);
+int nss_xlat_ifnum(int ifindex, bool v6, u32 *mtu);
+bool nss_xlat_recv(struct nss_core *core, const struct n2h_descriptor *desc,
+		   struct sk_buff *skb);
+bool nss_xlat_notify(const struct nss_cmn_msg *ncm, u32 len);
+void nss_xlat_bind(struct nss_core *core);
+void nss_xlat_arm(struct nss_core *core);
+void nss_xlat_halt(struct nss_core *core);
+void nss_xlat_print(struct seq_file *s);
+int nss_xlat_init(void);
+void nss_xlat_exit(void);
 void nss_mc_bind(struct nss_core *core);
 void nss_mc_flush(void);
+void nss_mc_withdraw_if(int if_num);
 void nss_mc_print(struct seq_file *s);
 int nss_mc_init(void);
 void nss_mc_exit(void);
